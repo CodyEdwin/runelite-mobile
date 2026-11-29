@@ -28,9 +28,12 @@ final class PopupOverdraw {
     private static final class Entry {
         final Window window;
         final BufferedImage image;
-        Entry(Window window, BufferedImage image) {
+        final int x, y;
+        Entry(Window window, BufferedImage image, int x, int y) {
             this.window = window;
             this.image = image;
+            this.x = x;
+            this.y = y;
         }
     }
 
@@ -78,15 +81,19 @@ final class PopupOverdraw {
                 if (w.getWidth() <= 0 || w.getHeight() <= 0) continue;
                 Rectangle bounds = new Rectangle(w.getLocationOnScreen(), w.getSize());
                 if (!bounds.intersects(canvas)) continue;
-                BufferedImage image = new BufferedImage(w.getWidth(), w.getHeight(), BufferedImage.TYPE_INT_RGB);
+                // Dialogs have insets (cacio reserves a title bar it never draws): the root pane
+                // sits below the window origin, so draw the snapshot there or it is shifted up.
+                JRootPane root = ((RootPaneContainer) w).getRootPane();
+                if (root.getWidth() <= 0 || root.getHeight() <= 0) continue;
+                java.awt.Point at = javax.swing.SwingUtilities.convertPoint(root, 0, 0, w);
+                BufferedImage image = new BufferedImage(root.getWidth(), root.getHeight(), BufferedImage.TYPE_INT_RGB);
                 Graphics2D g = image.createGraphics();
                 try {
-                    JRootPane root = ((RootPaneContainer) w).getRootPane();
                     root.paint(g);
                 } finally {
                     g.dispose();
                 }
-                entries.add(new Entry(w, image));
+                entries.add(new Entry(w, image, at.x, at.y));
             }
         }
         sEntries = entries;
@@ -103,7 +110,7 @@ final class PopupOverdraw {
             Object lock = LockingRepaintManager.LOCK != null ? LockingRepaintManager.LOCK : g;
             synchronized (lock) {
                 try {
-                    g.drawImage(e.image, 0, 0, null);
+                    g.drawImage(e.image, e.x, e.y, null);
                 } finally {
                     g.dispose();
                 }

@@ -42,7 +42,12 @@ public class AWTInputBridge {
     }
 
     public static void sendMousePos(int x, int y) {
-        nativeSendData(EVENT_TYPE_CURSOR_POS, x, y, 0, 0);
+        sendMousePos(x, y, false);
+    }
+
+    /** @param hardware true for a real mouse (hover tooltips stay on), false for touch */
+    public static void sendMousePos(int x, int y, boolean hardware) {
+        nativeSendData(EVENT_TYPE_CURSOR_POS, x, y, hardware ? 1 : 0, 0);
     }
     
     static {

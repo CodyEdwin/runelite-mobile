@@ -409,6 +409,8 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                         .getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_TOUCH_MODE, false)) {
                     args.add("-Drunelite.android.touchMode=true");
                 }
+                args.add("-Drunelite.android.accent=" + String.format("%06X", 0xFFFFFF & androidx.preference.PreferenceManager
+                        .getDefaultSharedPreferences(this).getInt(LauncherPreferences.PREF_KEY_RUNELITE_ACCENT, LauncherPreferences.DEFAULT_ACCENT)));
                 // GPU mode (experimental): RuneLite's GPU plugin on MobileGlues (desktop GL over GLES)
                 // through an offscreen EGL context (see net.runelite.rlawt.AWTContext in the shim).
                 if (androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getBoolean(
@@ -605,7 +607,18 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
     private float mScrollRemainder;
     private int mLastMouseX = Integer.MIN_VALUE, mLastMouseY = Integer.MIN_VALUE;
 
+    private boolean mHardwarePos;
+
     private void sendHardwareMouseEvent(MotionEvent event) {
+        mHardwarePos = true;
+        try {
+            sendHardwareMouseEventInner(event);
+        } finally {
+            mHardwarePos = false;
+        }
+    }
+
+    private void sendHardwareMouseEventInner(MotionEvent event) {
         // Map through the texture view's own coordinate space. getRawX() minus
         // getLocationOnScreen() is off by the display-cutout / window inset on some devices.
         float[] local = {event.getRawX(), event.getRawY()};
@@ -898,7 +911,7 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
         if (cx == mLastMouseX && cy == mLastMouseY) return; // no duplicate MOUSE_MOVED/DRAGGED
         mLastMouseX = cx;
         mLastMouseY = cy;
-        AWTInputBridge.sendMousePos(cx, cy);
+        AWTInputBridge.sendMousePos(cx, cy, mHardwarePos);
     }
 
     /**

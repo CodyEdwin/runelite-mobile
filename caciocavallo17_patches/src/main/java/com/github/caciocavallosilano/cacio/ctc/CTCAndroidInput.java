@@ -37,6 +37,7 @@ public class CTCAndroidInput {
     public static CTCRobotPeer mRobotPeer = new CTCRobotPeer();
 
     private static int sX, sY;
+    private static boolean sHoverHardware;
     private static int sButtons;   // extended button masks currently held
     private static int sKeyMods;   // extended SHIFT/CTRL/ALT/META masks currently held
     private static int sPressButton, sPressX, sPressY, sClickCount;
@@ -45,6 +46,11 @@ public class CTCAndroidInput {
     public static synchronized void receiveData(int type, int i1, int i2, int i3, int i4) {
         switch (type) {
             case EVENT_TYPE_CURSOR_POS:
+                if ((i3 == 1) != sHoverHardware) {
+                    // Read by the shim: hover tooltips only make sense with a real mouse.
+                    sHoverHardware = i3 == 1;
+                    System.setProperty("runelite.android.mouseHover", String.valueOf(sHoverHardware));
+                }
                 sX = i1;
                 sY = i2;
                 post(mouse(sButtons != 0 ? MouseEvent.MOUSE_DRAGGED : MouseEvent.MOUSE_MOVED, sButtons));

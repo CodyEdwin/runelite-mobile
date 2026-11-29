@@ -56,6 +56,10 @@ public class LauncherPreferences {
         }
     }
 
+    /** Highlight colour (RGB) of the in-game sidebar buttons: open tab, held keys. */
+    public static final String PREF_KEY_RUNELITE_ACCENT = "runeliteAccentColor";
+    public static final int DEFAULT_ACCENT = 0xF2C85B;
+
     /** Mouse side buttons: "" = off, "click:awtMask", or "key:mods:keyCode". */
     public static final String PREF_KEY_RUNELITE_MOUSE_BACK = "runeliteMouseBack";
     public static final String PREF_KEY_RUNELITE_MOUSE_FORWARD = "runeliteMouseForward";

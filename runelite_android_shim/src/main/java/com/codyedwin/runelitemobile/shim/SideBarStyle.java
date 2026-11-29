@@ -27,12 +27,25 @@ final class SideBarStyle {
     // Medieval look: dark stone buttons with bronze trim, gold when held/open.
     private static final Color STONE_TOP = new Color(0x3C, 0x34, 0x2A);
     private static final Color STONE_BOTTOM = new Color(0x1E, 0x1A, 0x15);
-    private static final Color STONE_ON_TOP = new Color(0x5A, 0x45, 0x1E);
-    private static final Color STONE_ON_BOTTOM = new Color(0x2C, 0x21, 0x0E);
-    private static final Color BRONZE = new Color(0x7A, 0x5C, 0x2A);
-    private static final Color GOLD = new Color(0xF2, 0xC8, 0x5B);
-    private static final Color KEY_TEXT = new Color(0xE3, 0xC0, 0x72);
-    private static final Color KEY_ON = new Color(0xFF, 0xEB, 0xA8);
+    // Highlight colour chosen in the launcher (default gold); the trim and lit stone derive from it.
+    private static final Color GOLD = accent();
+    private static final Color STONE_ON_TOP = scale(GOLD, 0.37f);
+    private static final Color STONE_ON_BOTTOM = scale(GOLD, 0.18f);
+    private static final Color BRONZE = scale(GOLD, 0.5f);
+    private static final Color KEY_TEXT = scale(GOLD, 0.93f);
+    private static final Color KEY_ON = new Color((GOLD.getRed() + 255) / 2, (GOLD.getGreen() + 255) / 2, (GOLD.getBlue() + 255) / 2);
+
+    private static Color accent() {
+        try {
+            return new Color(Integer.parseInt(System.getProperty("runelite.android.accent", "F2C85B"), 16));
+        } catch (RuntimeException e) {
+            return new Color(0xF2C85B);
+        }
+    }
+
+    private static Color scale(Color c, float f) {
+        return new Color(Math.round(c.getRed() * f), Math.round(c.getGreen() * f), Math.round(c.getBlue() * f));
+    }
 
     private SideBarStyle() {
     }
@@ -63,10 +76,13 @@ final class SideBarStyle {
                     ? key(pin.trim(), code, sidebar) : tap(pin.trim(), code));
         }
         list.setVisible(false);
-        JToggleButton toggle = key("Keys", KeyEvent.VK_UNDEFINED, null);
+        JToggleButton toggle = key("+", KeyEvent.VK_UNDEFINED, null);
+        toggle.setToolTipText("Keys");
         for (java.awt.event.ActionListener l : toggle.getActionListeners()) toggle.removeActionListener(l);
         toggle.addActionListener(e -> {
-            if (debounced(toggle)) return;
+            boolean skip = debounced(toggle);
+            toggle.setText(toggle.isSelected() ? "-" : "+");
+            if (skip) return;
             if (!toggle.isSelected()) {
                 // Closing the key list must not leave hidden modifiers held.
                 for (Component c : list.getComponents()) {
@@ -115,10 +131,12 @@ final class SideBarStyle {
                 g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                 boolean on = isSelected();
                 paintFrame(g2, getWidth(), getHeight(), on || getModel().isPressed());
-                g2.setFont(new Font(Font.SERIF, Font.BOLD, 16));
+                String text = getText();
+                boolean symbol = text.equals("+") || text.equals("-");
+                g2.setFont(new Font(Font.SERIF, Font.BOLD, symbol ? 26 : 16));
                 g2.setColor(on ? KEY_ON : KEY_TEXT);
-                int tw = g2.getFontMetrics().stringWidth(label);
-                g2.drawString(label, (getWidth() - tw) / 2,
+                int tw = g2.getFontMetrics().stringWidth(text);
+                g2.drawString(text, (getWidth() - tw) / 2,
                         (getHeight() + g2.getFontMetrics().getAscent() - g2.getFontMetrics().getDescent()) / 2);
                 g2.dispose();
             }
@@ -183,6 +201,38 @@ final class SideBarStyle {
             this.tabs = tabs;
             setOpaque(false);
             setPreferredSize(new Dimension(62, 46));
+            // Registering for tooltips makes this component take the mouse events, so pass the
+            // clicks on to the tabbed pane, which selects/collapses tabs.
+            setToolTipText("");
+            java.awt.event.MouseAdapter forward = new java.awt.event.MouseAdapter() {
+                @Override
+                public void mousePressed(java.awt.event.MouseEvent e) {
+                    pass(e);
+                }
+
+                @Override
+                public void mouseReleased(java.awt.event.MouseEvent e) {
+                    pass(e);
+                }
+
+                @Override
+                public void mouseClicked(java.awt.event.MouseEvent e) {
+                    pass(e);
+                }
+            };
+            addMouseListener(forward);
+        }
+
+        private void pass(java.awt.event.MouseEvent e) {
+            tabs.dispatchEvent(javax.swing.SwingUtilities.convertMouseEvent(this, e, tabs));
+        }
+
+        @Override
+        public String getToolTipText(java.awt.event.MouseEvent e) {
+            int idx = tabs.indexOfTabComponent(this);
+            if (idx < 0) return null;
+            String tip = tabs.getToolTipTextAt(idx);
+            return tip != null ? tip : tabs.getTitleAt(idx);
         }
 
         @Override
@@ -229,11 +279,37 @@ final class SideBarStyle {
         panel.setName(TRAILING);
         panel.setOpaque(true);
         panel.setBackground(STRIP);
-        panel.add(shot);
+        panel.add(styledButton(shot));
         panel.setMaximumSize(panel.getPreferredSize());
         sidebar.putClientProperty("JTabbedPane.trailingComponent", panel);
         sidebar.revalidate();
         sidebar.repaint();
+    }
+
+    /** A framed stone button showing {@code original}'s icon that clicks it. */
+    private static javax.swing.JButton styledButton(javax.swing.AbstractButton original) {
+        javax.swing.JButton button = new javax.swing.JButton() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                paintFrame(g2, getWidth(), getHeight(), getModel().isPressed());
+                javax.swing.Icon icon = original.getIcon();
+                if (icon != null) icon.paintIcon(this, g2, (getWidth() - icon.getIconWidth()) / 2, (getHeight() - icon.getIconHeight()) / 2);
+                g2.dispose();
+            }
+        };
+        button.setToolTipText(original.getToolTipText());
+        button.setFocusable(false);
+        button.setContentAreaFilled(false);
+        button.setBorderPainted(false);
+        Dimension size = new Dimension(64, 42);
+        button.setPreferredSize(size);
+        button.setMaximumSize(size);
+        button.setMinimumSize(size);
+        button.addActionListener(e -> {
+            if (!debounced(button)) original.doClick(0);
+        });
+        return button;
     }
 
     private static javax.swing.AbstractButton find(java.awt.Container c) {

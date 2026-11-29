@@ -25,6 +25,7 @@ final class TouchRouter extends java.awt.EventQueue {
 
     private static Client sClient;
     private Mode mode = Mode.NONE;
+    private boolean tooltips;
     private int lastY;
     private int scrollAcc;
     private javax.swing.JViewport viewport;
@@ -35,7 +36,8 @@ final class TouchRouter extends java.awt.EventQueue {
     static void install() {
         if (!Boolean.getBoolean("runelite.android.touchMode")) return;
         Toolkit.getDefaultToolkit().getSystemEventQueue().push(new TouchRouter());
-        // Hover tooltips never get a mouse-exit on touch and were left half-drawn on screen.
+        // Hover tooltips never get a mouse-exit on touch and were left half-drawn on screen, so they
+        // are only on while a real mouse is moving the pointer.
         javax.swing.SwingUtilities.invokeLater(() -> javax.swing.ToolTipManager.sharedInstance().setEnabled(false));
         System.out.println("TouchRouter: installed");
     }
@@ -44,6 +46,11 @@ final class TouchRouter extends java.awt.EventQueue {
     protected void dispatchEvent(AWTEvent event) {
         if (event instanceof MouseEvent && !(event instanceof MouseWheelEvent)) {
             MouseEvent e = (MouseEvent) event;
+            boolean hover = Boolean.getBoolean("runelite.android.mouseHover");
+            if (hover != tooltips) {
+                tooltips = hover;
+                javax.swing.ToolTipManager.sharedInstance().setEnabled(hover);
+            }
             boolean middle = e.getButton() == MouseEvent.BUTTON2
                     || (e.getModifiersEx() & InputEvent.BUTTON2_DOWN_MASK) != 0;
             if (middle || mode != Mode.NONE) {

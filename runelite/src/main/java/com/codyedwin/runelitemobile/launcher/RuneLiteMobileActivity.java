@@ -377,6 +377,9 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
         Button lockButton = (Button) action("Touch lock shortcut: " + LauncherPreferences.touchLockLabel(prefs) + "  (or 5-finger tap)", null);
         lockButton.setOnClickListener(v -> chooseTouchLockKey(lockButton));
         add(controls, lockButton);
+        Button accentButton = (Button) action(accentLabel(), null);
+        accentButton.setOnClickListener(v -> chooseAccent(accentButton));
+        add(controls, accentButton);
         add(controls, mouseButtonRow("Mouse back button", LauncherPreferences.PREF_KEY_RUNELITE_MOUSE_BACK));
         add(controls, mouseButtonRow("Mouse forward button", LauncherPreferences.PREF_KEY_RUNELITE_MOUSE_FORWARD));
 
@@ -731,6 +734,54 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
     private String renderScaleLabel() {
         int s = LauncherPreferences.renderScale(prefs);
         return "Render resolution: " + s + "%" + (s >= 100 ? " (full)" : " (higher FPS)");
+    }
+
+    private static final String[] ACCENT_NAMES = {"Gold", "Ice blue", "Emerald", "Amethyst", "Ruby", "Silver", "Orange", "Cyan"};
+    private static final int[] ACCENT_COLORS = {LauncherPreferences.DEFAULT_ACCENT, 0x7FB8FF, 0x4FD67A, 0xB57CFF, 0xFF5A5A, 0xD8D8E0, 0xFF9A3C, 0x3CE6E6};
+
+    private String accentLabel() {
+        int c = prefs.getInt(LauncherPreferences.PREF_KEY_RUNELITE_ACCENT, LauncherPreferences.DEFAULT_ACCENT);
+        String name = String.format("#%06X", c);
+        for (int i = 0; i < ACCENT_COLORS.length; i++) if (ACCENT_COLORS[i] == c) name = ACCENT_NAMES[i];
+        return "Sidebar button color: " + name;
+    }
+
+    private void chooseAccent(Button button) {
+        CharSequence[] items = new CharSequence[ACCENT_NAMES.length + 1];
+        for (int i = 0; i < ACCENT_NAMES.length; i++) {
+            android.text.SpannableString s = new android.text.SpannableString("\u25A0  " + ACCENT_NAMES[i]);
+            s.setSpan(new android.text.style.ForegroundColorSpan(0xFF000000 | ACCENT_COLORS[i]), 0, 1, 0);
+            items[i] = s;
+        }
+        items[ACCENT_NAMES.length] = "Custom (hex)...";
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Sidebar button color")
+                .setItems(items, (d, which) -> {
+                    if (which < ACCENT_COLORS.length) {
+                        prefs.edit().putInt(LauncherPreferences.PREF_KEY_RUNELITE_ACCENT, ACCENT_COLORS[which]).apply();
+                        button.setText(accentLabel());
+                        return;
+                    }
+                    android.widget.EditText input = new android.widget.EditText(this);
+                    input.setHint("e.g. 7FB8FF");
+                    input.setText(String.format("%06X", prefs.getInt(LauncherPreferences.PREF_KEY_RUNELITE_ACCENT, LauncherPreferences.DEFAULT_ACCENT)));
+                    new androidx.appcompat.app.AlertDialog.Builder(this)
+                            .setTitle("Custom color (RRGGBB)")
+                            .setView(input)
+                            .setPositiveButton(android.R.string.ok, (d2, w2) -> {
+                                try {
+                                    int c = Integer.parseInt(input.getText().toString().trim().replace("#", ""), 16) & 0xFFFFFF;
+                                    prefs.edit().putInt(LauncherPreferences.PREF_KEY_RUNELITE_ACCENT, c).apply();
+                                    button.setText(accentLabel());
+                                } catch (NumberFormatException e) {
+                                    Toast.makeText(this, "Not a hex color", Toast.LENGTH_SHORT).show();
+                                }
+                            })
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private View mouseButtonRow(String title, String key) {
