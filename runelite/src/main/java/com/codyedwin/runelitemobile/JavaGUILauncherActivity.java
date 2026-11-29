@@ -642,7 +642,10 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
         if (action == MotionEvent.ACTION_BUTTON_PRESS) buttonState |= event.getActionButton();
         else if (action == MotionEvent.ACTION_BUTTON_RELEASE) buttonState &= ~event.getActionButton();
         else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) buttonState = 0;
-        else if (action == MotionEvent.ACTION_DOWN && buttonState == 0) buttonState = MotionEvent.BUTTON_PRIMARY;
+        // A real mouse can send ACTION_DOWN with no buttons before its BUTTON_PRESS: wait for that
+        // instead of guessing left, or a middle-button camera drag starts with a stray left click.
+        else if (action == MotionEvent.ACTION_DOWN && buttonState == 0
+                && event.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE) buttonState = MotionEvent.BUTTON_PRIMARY;
         // Stylus/touchpad buttons map onto the mouse ones.
         if ((buttonState & MotionEvent.BUTTON_STYLUS_PRIMARY) != 0) buttonState |= MotionEvent.BUTTON_SECONDARY;
         int changedButtons = mMouseButtonState ^ buttonState;
