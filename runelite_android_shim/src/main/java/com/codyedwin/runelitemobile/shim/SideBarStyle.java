@@ -24,10 +24,15 @@ import javax.swing.JToggleButton;
  */
 final class SideBarStyle {
     private static final Color STRIP = new Color(0x16, 0x16, 0x16);
-    private static final Color KEY_FILL = new Color(0x3A, 0x10, 0x14);
-    private static final Color KEY_EDGE = new Color(0xB8, 0x3A, 0x48);
-    private static final Color KEY_TEXT = new Color(0xFF, 0x8A, 0x96);
-    private static final Color KEY_ON = new Color(0xE0, 0xA0, 0x30);
+    // Medieval look: dark stone buttons with bronze trim, gold when held/open.
+    private static final Color STONE_TOP = new Color(0x3C, 0x34, 0x2A);
+    private static final Color STONE_BOTTOM = new Color(0x1E, 0x1A, 0x15);
+    private static final Color STONE_ON_TOP = new Color(0x5A, 0x45, 0x1E);
+    private static final Color STONE_ON_BOTTOM = new Color(0x2C, 0x21, 0x0E);
+    private static final Color BRONZE = new Color(0x7A, 0x5C, 0x2A);
+    private static final Color GOLD = new Color(0xF2, 0xC8, 0x5B);
+    private static final Color KEY_TEXT = new Color(0xE3, 0xC0, 0x72);
+    private static final Color KEY_ON = new Color(0xFF, 0xEB, 0xA8);
 
     private SideBarStyle() {
     }
@@ -42,8 +47,9 @@ final class SideBarStyle {
             sidebar.putClientProperty("JTabbedPane.tabsPopupPolicy", "never");
         }
         sidebar.putClientProperty("FlatLaf.style",
-                "tabInsets: 14,4,14,4; minimumTabWidth: 72; maximumTabWidth: 72; showContentSeparator: false; tabHeight: 52;"
-                        + " tabAreaInsets: 4,0,4,0; background: #161616");
+                "tabInsets: 3,4,3,4; minimumTabWidth: 72; maximumTabWidth: 72; showContentSeparator: false; tabHeight: 52;"
+                        + " tabAreaInsets: 4,0,4,0; background: #161616; selectedBackground: #161616; hoverColor: #161616;"
+                        + " focusColor: #161616; underlineColor: #161616; inactiveUnderlineColor: #161616; tabSelectionHeight: 0");
         JPanel list = new JPanel();
         list.setOpaque(true);
         list.setBackground(STRIP);
@@ -82,8 +88,18 @@ final class SideBarStyle {
         if (!sidebar.isVisible()) keepStrip(sidebar);
         if (sidebar instanceof javax.swing.JTabbedPane) {
             javax.swing.JTabbedPane tabs = (javax.swing.JTabbedPane) sidebar;
-            tabs.addChangeListener(e -> fitStrip(tabs));
+            tabs.addChangeListener(e -> {
+                fitStrip(tabs);
+                tabs.repaint();
+            });
             fitStrip(tabs);
+            decorateTabs(tabs);
+            tabs.addContainerListener(new java.awt.event.ContainerAdapter() {
+                @Override
+                public void componentAdded(java.awt.event.ContainerEvent e) {
+                    EventQueue.invokeLater(() -> decorateTabs(tabs));
+                }
+            });
         }
         sidebar.revalidate();
         sidebar.repaint();
@@ -97,14 +113,9 @@ final class SideBarStyle {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                int w = getWidth() - 3, h = getHeight() - 3;
                 boolean on = isSelected();
-                g2.setColor(on ? KEY_ON.darker().darker() : KEY_FILL);
-                g2.fillRoundRect(1, 1, w, h, 14, 14);
-                g2.setStroke(new BasicStroke(1.6f));
-                g2.setColor(on ? KEY_ON : KEY_EDGE);
-                g2.drawRoundRect(1, 1, w, h, 14, 14);
-                g2.setFont(getFont().deriveFont(Font.BOLD, 15f));
+                paintFrame(g2, getWidth(), getHeight(), on || getModel().isPressed());
+                g2.setFont(new Font(Font.SERIF, Font.BOLD, 16));
                 g2.setColor(on ? KEY_ON : KEY_TEXT);
                 int tw = g2.getFontMetrics().stringWidth(label);
                 g2.drawString(label, (getWidth() - tw) / 2,
@@ -131,6 +142,65 @@ final class SideBarStyle {
             button.paintImmediately(button.getVisibleRect());
         });
         return button;
+    }
+
+    /** Stone button with a bronze bevelled rim and corner studs; gold rim and glow when on. */
+    static void paintFrame(Graphics2D g2, int width, int height, boolean on) {
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        int x = 2, y = 2, w = width - 5, h = height - 5, arc = 8;
+        if (on) {
+            for (int i = 3; i >= 1; i--) {
+                g2.setColor(new Color(GOLD.getRed(), GOLD.getGreen(), GOLD.getBlue(), 28 * (4 - i)));
+                g2.setStroke(new BasicStroke(i * 1.5f));
+                g2.drawRoundRect(x, y, w, h, arc, arc);
+            }
+        }
+        g2.setColor(new Color(0, 0, 0, 150));
+        g2.fillRoundRect(x + 1, y + 2, w, h, arc, arc);
+        g2.setPaint(new java.awt.GradientPaint(0, y, on ? STONE_ON_TOP : STONE_TOP, 0, y + h, on ? STONE_ON_BOTTOM : STONE_BOTTOM));
+        g2.fillRoundRect(x, y, w, h, arc, arc);
+        g2.setStroke(new BasicStroke(2f));
+        g2.setColor(on ? GOLD : BRONZE);
+        g2.drawRoundRect(x, y, w, h, arc, arc);
+        g2.setStroke(new BasicStroke(1f));
+        g2.setColor(new Color(255, 230, 160, on ? 110 : 55));
+        g2.drawLine(x + 4, y + 3, x + w - 4, y + 3);
+        g2.setColor(new Color(0, 0, 0, 120));
+        g2.drawLine(x + 4, y + h - 3, x + w - 4, y + h - 3);
+        g2.setColor(on ? GOLD : BRONZE.brighter());
+        int d = 3;
+        g2.fillOval(x + 3, y + 3, d, d);
+        g2.fillOval(x + w - 3 - d, y + 3, d, d);
+        g2.fillOval(x + 3, y + h - 3 - d, d, d);
+        g2.fillOval(x + w - 3 - d, y + h - 3 - d, d, d);
+    }
+
+    /** Each sidebar tab drawn as its own framed button holding the plugin icon. */
+    private static final class TabFace extends JComponent {
+        private final javax.swing.JTabbedPane tabs;
+
+        TabFace(javax.swing.JTabbedPane tabs) {
+            this.tabs = tabs;
+            setOpaque(false);
+            setPreferredSize(new Dimension(62, 46));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            int idx = tabs.indexOfTabComponent(this);
+            if (idx < 0) return;
+            Graphics2D g2 = (Graphics2D) g.create();
+            paintFrame(g2, getWidth(), getHeight(), tabs.getSelectedIndex() == idx);
+            javax.swing.Icon icon = tabs.getIconAt(idx);
+            if (icon != null) icon.paintIcon(this, g2, (getWidth() - icon.getIconWidth()) / 2, (getHeight() - icon.getIconHeight()) / 2);
+            g2.dispose();
+        }
+    }
+
+    private static void decorateTabs(javax.swing.JTabbedPane tabs) {
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            if (!(tabs.getTabComponentAt(i) instanceof TabFace)) tabs.setTabComponentAt(i, new TabFace(tabs));
+        }
     }
 
     /** With no panel open, the sidebar is only as wide as its strip (no empty panel area). */
