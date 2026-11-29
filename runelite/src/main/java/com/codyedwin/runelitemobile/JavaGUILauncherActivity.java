@@ -661,7 +661,47 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
             AWTInputBridge.sendMousePress(AWTInputEvent.BUTTON2_DOWN_MASK,
                     (buttonState & MotionEvent.BUTTON_TERTIARY) != 0);
         }
+        if ((changedButtons & MotionEvent.BUTTON_BACK) != 0) {
+            mSideButtonsFromMotion = true;
+            runSideButton(mMouseBackBinding, (buttonState & MotionEvent.BUTTON_BACK) != 0);
+        }
+        if ((changedButtons & MotionEvent.BUTTON_FORWARD) != 0) {
+            mSideButtonsFromMotion = true;
+            runSideButton(mMouseForwardBinding, (buttonState & MotionEvent.BUTTON_FORWARD) != 0);
+        }
         mMouseButtonState = buttonState;
+    }
+
+    private String mMouseBackBinding = "", mMouseForwardBinding = "";
+    private boolean mSideButtonsFromMotion;
+
+    /** Performs a side-button binding; held while the button is held. */
+    private void runSideButton(String binding, boolean down) {
+        try {
+            String[] p = binding.split(":");
+            if (p[0].equals("click")) {
+                AWTInputBridge.sendMousePress(Integer.parseInt(p[1]), down);
+            } else if (p[0].equals("key")) {
+                int mods = Integer.parseInt(p[1]), keyCode = Integer.parseInt(p[2]);
+                int awt = androidToAwtKeyCode(keyCode);
+                if (awt == 0) return;
+                int[][] modKeys = {{KeyEvent.META_CTRL_ON, AWTInputEvent.VK_CONTROL},
+                        {KeyEvent.META_SHIFT_ON, AWTInputEvent.VK_SHIFT},
+                        {KeyEvent.META_ALT_ON, AWTInputEvent.VK_ALT},
+                        {KeyEvent.META_META_ON, AWTInputEvent.VK_META}};
+                if (down) {
+                    for (int[] m : modKeys) if ((mods & m[0]) != 0) AWTInputBridge.sendKey((char) 0, m[1], 1);
+                    int uc = android.view.KeyCharacterMap.load(android.view.KeyCharacterMap.VIRTUAL_KEYBOARD)
+                            .get(keyCode, mods & (KeyEvent.META_SHIFT_ON | KeyEvent.META_ALT_ON));
+                    AWTInputBridge.sendKey(uc > 0 && (mods & KeyEvent.META_CTRL_ON) == 0 ? (char) uc : (char) 0, awt, 1);
+                } else {
+                    AWTInputBridge.sendKey((char) 0, awt, 0);
+                    for (int i = modKeys.length - 1; i >= 0; i--)
+                        if ((mods & modKeys[i][0]) != 0) AWTInputBridge.sendKey((char) 0, modKeys[i][1], 0);
+                }
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
@@ -712,7 +752,14 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
         int keyCode = event.getKeyCode();
         if (event.getDevice() != null
                 && ((event.getSource() & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE)
-                && keyCode == KeyEvent.KEYCODE_BACK) {
+                && (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_FORWARD)) {
+            // Mice that report side buttons only as keys (no button state on the motion events).
+            if (!mSideButtonsFromMotion && event.getRepeatCount() == 0
+                    && (event.getAction() == KeyEvent.ACTION_DOWN || event.getAction() == KeyEvent.ACTION_UP)
+                    && (keyCode == KeyEvent.KEYCODE_FORWARD || (event.getFlags() & KeyEvent.FLAG_FALLBACK) == 0)) {
+                runSideButton(keyCode == KeyEvent.KEYCODE_BACK ? mMouseBackBinding : mMouseForwardBinding,
+                        event.getAction() == KeyEvent.ACTION_DOWN);
+            }
             // Fallback right click synthesized by Android for an unconsumed secondary button: the
             // button itself is already handled from the MotionEvent button state, so just eat it
             // (it must not reach the activity as BACK).
@@ -1214,6 +1261,8 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
             });
         }
         mTouchLockKey = LauncherPreferences.touchLockKey(prefs);
+        mMouseBackBinding = prefs.getString(LauncherPreferences.PREF_KEY_RUNELITE_MOUSE_BACK, "");
+        mMouseForwardBinding = prefs.getString(LauncherPreferences.PREF_KEY_RUNELITE_MOUSE_FORWARD, "");
         {
             mTouchLockBadge = new android.widget.TextView(this);
             mTouchLockBadge.setText("Touch locked (" + (mTouchLockKey != null

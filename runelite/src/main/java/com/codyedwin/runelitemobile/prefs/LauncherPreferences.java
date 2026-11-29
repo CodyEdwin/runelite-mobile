@@ -56,9 +56,35 @@ public class LauncherPreferences {
         }
     }
 
+    /** Mouse side buttons: "" = off, "click:awtMask", or "key:mods:keyCode". */
+    public static final String PREF_KEY_RUNELITE_MOUSE_BACK = "runeliteMouseBack";
+    public static final String PREF_KEY_RUNELITE_MOUSE_FORWARD = "runeliteMouseForward";
+
+    public static String mouseButtonLabel(SharedPreferences prefs, String key) {
+        String v = prefs.getString(key, "");
+        try {
+            String[] p = v.split(":");
+            if (p[0].equals("click")) {
+                int mask = Integer.parseInt(p[1]);
+                if (mask == com.codyedwin.runelitemobile.AWTInputEvent.BUTTON1_DOWN_MASK) return "Left click";
+                if (mask == com.codyedwin.runelitemobile.AWTInputEvent.BUTTON2_DOWN_MASK) return "Middle click (camera)";
+                if (mask == com.codyedwin.runelitemobile.AWTInputEvent.BUTTON3_DOWN_MASK) return "Right click";
+            } else if (p[0].equals("key")) {
+                return keyLabel(Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+            }
+        } catch (Exception ignored) {
+        }
+        return "Off";
+    }
+
     public static String touchLockLabel(SharedPreferences prefs) {
         int[] k = touchLockKey(prefs);
         if (k == null) return "Off";
+        return keyLabel(k[0], k[1]);
+    }
+
+    public static String keyLabel(int mods, int keyCode) {
+        int[] k = {mods, keyCode};
         StringBuilder sb = new StringBuilder();
         if ((k[0] & android.view.KeyEvent.META_CTRL_ON) != 0) sb.append("Ctrl+");
         if ((k[0] & android.view.KeyEvent.META_ALT_ON) != 0) sb.append("Alt+");

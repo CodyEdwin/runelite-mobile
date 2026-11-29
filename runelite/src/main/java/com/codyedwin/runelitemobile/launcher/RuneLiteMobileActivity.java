@@ -377,6 +377,8 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
         Button lockButton = (Button) action("Touch lock shortcut: " + LauncherPreferences.touchLockLabel(prefs) + "  (or 5-finger tap)", null);
         lockButton.setOnClickListener(v -> chooseTouchLockKey(lockButton));
         add(controls, lockButton);
+        add(controls, mouseButtonRow("Mouse back button", LauncherPreferences.PREF_KEY_RUNELITE_MOUSE_BACK));
+        add(controls, mouseButtonRow("Mouse forward button", LauncherPreferences.PREF_KEY_RUNELITE_MOUSE_FORWARD));
 
         LinearLayout overlays = section(list, "OVERLAYS");
         add(overlays, toggle("FPS / temperature", LauncherPreferences.PREF_KEY_RUNELITE_STATS_OVERLAY, false));
@@ -729,6 +731,61 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
     private String renderScaleLabel() {
         int s = LauncherPreferences.renderScale(prefs);
         return "Render resolution: " + s + "%" + (s >= 100 ? " (full)" : " (higher FPS)");
+    }
+
+    private View mouseButtonRow(String title, String key) {
+        Button button = (Button) action(title + ": " + LauncherPreferences.mouseButtonLabel(prefs, key), null);
+        button.setOnClickListener(v -> chooseMouseButton(button, title, key));
+        return button;
+    }
+
+    private void chooseMouseButton(Button button, String title, String key) {
+        String[] labels = {"Off", "Left click", "Right click", "Middle click (camera)", "Press a key..."};
+        int[] masks = {0, com.codyedwin.runelitemobile.AWTInputEvent.BUTTON1_DOWN_MASK,
+                com.codyedwin.runelitemobile.AWTInputEvent.BUTTON3_DOWN_MASK,
+                com.codyedwin.runelitemobile.AWTInputEvent.BUTTON2_DOWN_MASK};
+        Runnable refresh = () -> button.setText(title + ": " + LauncherPreferences.mouseButtonLabel(prefs, key));
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(title)
+                .setItems(labels, (d, which) -> {
+                    if (which == 4) {
+                        chooseMouseButtonKey(title, key, refresh);
+                        return;
+                    }
+                    prefs.edit().putString(key, which == 0 ? "" : "click:" + masks[which]).apply();
+                    refresh.run();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Records a key or combo (e.g. Shift, F1, Ctrl+D) for a mouse side button. */
+    private void chooseMouseButtonKey(String title, String key, Runnable refresh) {
+        androidx.appcompat.app.AlertDialog dialog = new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage("Press the key or combination on your keyboard (e.g. Space, F1, Shift, Ctrl+D).\n\n"
+                        + "In game the button holds that key down while you hold it.")
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        boolean[] comboKey = {false};
+        dialog.setOnKeyListener((d, keyCode, event) -> {
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK) return false;
+            boolean modifier = android.view.KeyEvent.isModifierKey(keyCode);
+            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                if (modifier) return true;
+                comboKey[0] = true;
+                int mods = event.getMetaState() & LauncherPreferences.TOUCH_LOCK_MODS;
+                prefs.edit().putString(key, "key:" + mods + ":" + keyCode).apply();
+            } else if (event.getAction() == android.view.KeyEvent.ACTION_UP && modifier && !comboKey[0]) {
+                prefs.edit().putString(key, "key:0:" + keyCode).apply();
+            } else {
+                return true;
+            }
+            refresh.run();
+            d.dismiss();
+            return true;
+        });
+        dialog.show();
     }
 
     /** Records a key combo from a hardware keyboard for the in-game touch lock. */
