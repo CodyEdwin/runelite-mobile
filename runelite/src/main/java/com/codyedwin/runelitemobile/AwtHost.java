@@ -32,7 +32,10 @@ public final class AwtHost {
         activity.runOnUiThread(() -> {
             try {
                 Uri uri = Uri.parse(link);
-                if (JagexLoginActivity.SCHEME.equals(uri.getScheme())) {
+                if ("rlmobile".equals(uri.getScheme()) && "pointer-lock".equals(uri.getHost())) {
+                    // FPS Mode asks for the mouse to be hidden and locked (Desktop#browse is its only way out).
+                    ((JavaGUILauncherActivity) activity).setPointerLock("1".equals(uri.getQueryParameter("on")));
+                } else if (JagexLoginActivity.SCHEME.equals(uri.getScheme())) {
                     JagexLoginActivity.start(activity, uri);
                 } else if (link.startsWith("file:")) {
                     int truncLength = link.startsWith("file://") ? 7 : 5;

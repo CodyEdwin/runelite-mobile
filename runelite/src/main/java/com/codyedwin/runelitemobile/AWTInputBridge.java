@@ -6,6 +6,17 @@ public class AWTInputBridge {
     public static final int EVENT_TYPE_KEY = 1005;
     public static final int EVENT_TYPE_MOUSE_BUTTON = 1006;
     public static final int EVENT_TYPE_SCROLL = 1007;
+    public static final int EVENT_TYPE_POINTER_DELTA = 1010;
+    public static final int EVENT_TYPE_POINTER_LOCK = 1011;
+
+    /** Locked-mouse motion for FPS Mode; it never moves the AWT cursor. */
+    public static void sendPointerDelta(int dx, int dy, int androidButtons) {
+        nativeSendData(EVENT_TYPE_POINTER_DELTA, dx, dy, androidButtons, 0);
+    }
+
+    public static void sendPointerLocked(boolean locked) {
+        nativeSendData(EVENT_TYPE_POINTER_LOCK, locked ? 1 : 0, 0, 0, 0);
+    }
     
     public static void sendKey(char keychar, int keycode) {
         // TODO: Android -> AWT keycode mapping

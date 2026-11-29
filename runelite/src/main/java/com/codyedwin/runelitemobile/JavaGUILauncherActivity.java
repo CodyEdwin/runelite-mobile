@@ -536,6 +536,11 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
         super.onWindowFocusChanged(hasFocus);
         // Re-enter immersive mode after a popup (Jagex login, Chrome, keyboard) took focus.
         if (hasFocus && mRuneLite) onResume_immersive();
+        // Android drops pointer capture with window focus; take it back while FPS Mode wants it.
+        if (mPointerLock) {
+            if (hasFocus) mTextureView.post(() -> setPointerLock(true));
+            else AWTInputBridge.sendPointerLocked(false);
+        }
     }
 
     private void onResume_immersive() {
@@ -592,6 +597,61 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 AWTInputBridge.nativeMoveWindow(10, 0);
                 break;
         }
+        return true;
+    }
+
+    // FPS Mode pointer lock: requested by the plugin, the captured mouse's relative motion is sent
+    // as deltas only it reads; nothing reaches the normal cursor/click path while locked.
+    private boolean mPointerLock;
+    private float mLockRemX, mLockRemY;
+
+    public void setPointerLock(boolean on) {
+        if (android.os.Build.VERSION.SDK_INT < 26) {
+            AWTInputBridge.sendPointerLocked(false);
+            return;
+        }
+        mPointerLock = on;
+        View decor = getWindow().getDecorView();
+        if (on) {
+            mLockRemX = mLockRemY = 0;
+            mTextureView.setOnCapturedPointerListener((v, e) -> onLockedPointer(e));
+            decor.setOnCapturedPointerListener((v, e) -> onLockedPointer(e));
+            mTextureView.setFocusable(true);
+            mTextureView.setFocusableInTouchMode(true);
+            mTextureView.requestFocus();
+            mTextureView.requestPointerCapture();
+            mTextureView.postDelayed(() -> {
+                if (!mPointerLock) return;
+                if (!mTextureView.hasPointerCapture()) decor.requestPointerCapture();
+                boolean locked = mTextureView.hasPointerCapture() || decor.hasPointerCapture();
+                android.util.Log.i("FpsMode", "pointer lock " + locked);
+                AWTInputBridge.sendPointerLocked(locked);
+            }, 250);
+        } else {
+            mTextureView.releasePointerCapture();
+            decor.releasePointerCapture();
+            AWTInputBridge.sendPointerLocked(false);
+        }
+    }
+
+    private boolean isLockedPointer(MotionEvent event) {
+        return mPointerLock && android.os.Build.VERSION.SDK_INT >= 26
+                && event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE);
+    }
+
+    private boolean onLockedPointer(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_SCROLL) return true;
+        float dx = e.getX(), dy = e.getY();
+        for (int i = 0; i < e.getHistorySize(); i++) {
+            dx += e.getHistoricalX(i);
+            dy += e.getHistoricalY(i);
+        }
+        mLockRemX += dx;
+        mLockRemY += dy;
+        int ix = (int) mLockRemX, iy = (int) mLockRemY;
+        mLockRemX -= ix;
+        mLockRemY -= iy;
+        AWTInputBridge.sendPointerDelta(ix, iy, e.getButtonState());
         return true;
     }
 
@@ -719,6 +779,7 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
+        if (isLockedPointer(event)) return onLockedPointer(event);
         if (mRuneLite && isHardwareMouse(event)) {
             sendHardwareMouseEvent(event);
             return true;
@@ -751,6 +812,7 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (isLockedPointer(event)) return onLockedPointer(event);
         if (mRuneLite && isHardwareMouse(event)) {
             sendHardwareMouseEvent(event);
             return true;

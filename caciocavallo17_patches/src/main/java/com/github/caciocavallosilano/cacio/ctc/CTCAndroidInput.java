@@ -43,8 +43,40 @@ public class CTCAndroidInput {
     private static int sPressButton, sPressX, sPressY, sClickCount;
     private static long sLastPressTime;
 
+    // Locked (captured) mouse: relative motion and buttons go only to FPS Mode, never to AWT.
+    public static final int EVENT_TYPE_POINTER_DELTA = 1010;
+    public static final int EVENT_TYPE_POINTER_LOCK = 1011;
+    private static int sDeltaX, sDeltaY, sLockedButtons;
+    private static volatile boolean sPointerLocked;
+
+    /** Motion since the last call, packed as (dx << 32) | (dy & 0xFFFFFFFF). Read by FPS Mode. */
+    public static synchronized long takePointerDelta() {
+        long packed = ((long) sDeltaX << 32) | (sDeltaY & 0xFFFFFFFFL);
+        sDeltaX = 0;
+        sDeltaY = 0;
+        return packed;
+    }
+
+    /** Android button state of the locked mouse (MotionEvent.BUTTON_*). */
+    public static int pointerButtons() {
+        return sLockedButtons;
+    }
+
+    public static boolean isPointerLocked() {
+        return sPointerLocked;
+    }
+
     public static synchronized void receiveData(int type, int i1, int i2, int i3, int i4) {
         switch (type) {
+            case EVENT_TYPE_POINTER_DELTA:
+                sDeltaX += i1;
+                sDeltaY += i2;
+                sLockedButtons = i3;
+                break;
+            case EVENT_TYPE_POINTER_LOCK:
+                sPointerLocked = i1 == 1;
+                if (!sPointerLocked) sLockedButtons = 0;
+                break;
             case EVENT_TYPE_CURSOR_POS:
                 if ((i3 == 1) != sHoverHardware) {
                     // Read by the shim: hover tooltips only make sense with a real mouse.
