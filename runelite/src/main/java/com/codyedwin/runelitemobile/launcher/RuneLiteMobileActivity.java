@@ -70,8 +70,23 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
     private void requestBackgroundRunning() {
         if (android.os.Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 0x4E54);
+            // Battery prompt follows once this dialog is answered, so it doesn't hide it.
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+            return;
         }
+        requestBatteryExemption();
+    }
+
+    private static final int REQUEST_NOTIFICATIONS = 0x4E54;
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_NOTIFICATIONS) requestBatteryExemption();
+    }
+
+    @android.annotation.SuppressLint("BatteryLife")
+    private void requestBatteryExemption() {
         if (android.os.Build.VERSION.SDK_INT >= 23) {
             android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
             if (!pm.isIgnoringBatteryOptimizations(getPackageName())) {

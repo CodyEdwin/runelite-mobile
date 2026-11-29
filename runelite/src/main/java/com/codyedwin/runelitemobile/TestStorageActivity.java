@@ -22,6 +22,12 @@ public class TestStorageActivity extends Activity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // App icon tapped while the game runs: show the game. Opening the launcher (singleTask)
+        // would clear the game activity sitting above it and force a fresh start.
+        if (savedInstanceState == null && com.codyedwin.runelitemobile.launcher.PlayRuneLiteActivity.bringGameToFront(this)) {
+            finish();
+            return;
+        }
         if(Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT < 29 && !isStorageAllowed(this)) requestStoragePermission();
         else exit();
     }

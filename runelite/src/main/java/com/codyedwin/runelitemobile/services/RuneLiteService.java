@@ -11,7 +11,6 @@ import android.os.Process;
 
 import androidx.core.app.NotificationCompat;
 
-import com.codyedwin.runelitemobile.JavaGUILauncherActivity;
 import com.codyedwin.runelitemobile.R;
 import com.codyedwin.runelitemobile.Tools;
 
@@ -48,7 +47,9 @@ public class RuneLiteService extends Service {
         PendingIntent kill = PendingIntent.getService(this, 0x524C,
                 new Intent(this, RuneLiteService.class).putExtra("kill", true), immutable);
         PendingIntent content = PendingIntent.getActivity(this, 0x524C,
-                new Intent(this, JavaGUILauncherActivity.class).setFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT), immutable);
+                new Intent(this, com.codyedwin.runelitemobile.launcher.PlayRuneLiteActivity.class)
+                        .setAction(com.codyedwin.runelitemobile.launcher.PlayRuneLiteActivity.ACTION_PLAY)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), immutable);
         Notification notification = new NotificationCompat.Builder(this, "channel_id")
                 .setContentTitle("RuneLite")
                 .setContentText("RuneLite is running in the background")
