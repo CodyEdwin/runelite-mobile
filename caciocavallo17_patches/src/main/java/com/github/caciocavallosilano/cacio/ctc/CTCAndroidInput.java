@@ -51,6 +51,8 @@ public class CTCAndroidInput {
                 CacioMouseInfoPeer.getInstance().setMouseScreenCoordinates(i1, i2);
                 break;
             case EVENT_TYPE_MOUSE_BUTTON:
+                // i3 == 1: a real mouse, not a touch gesture; read by Touch Mode's drag router.
+                if (i2 == 1) System.setProperty("runelite.android.mousePress", i3 == 1 ? "true" : "false");
                 mouseButton(toDownMask(i1), i2 == 1);
                 break;
             case EVENT_TYPE_SCROLL:

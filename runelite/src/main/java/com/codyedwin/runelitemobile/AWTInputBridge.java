@@ -26,6 +26,11 @@ public class AWTInputBridge {
         nativeSendData(EVENT_TYPE_MOUSE_BUTTON, awtButtons, isDown ? 1 : 0, 0, 0);
     }
     
+    /** A press from a real mouse: Touch Mode's drag routing leaves its middle button alone. */
+    public static void sendHardwareMousePress(int awtButtons, boolean isDown) {
+        nativeSendData(EVENT_TYPE_MOUSE_BUTTON, awtButtons, isDown ? 1 : 0, 1, 0);
+    }
+
     public static void sendMousePress(int awtButtons) {
         sendMousePress(awtButtons, true);
         sendMousePress(awtButtons, false);

@@ -58,6 +58,11 @@ final class TouchRouter extends java.awt.EventQueue {
     private AWTEvent route(MouseEvent e, boolean middle) {
         int id = e.getID();
         if (id == MouseEvent.MOUSE_PRESSED && e.getButton() == MouseEvent.BUTTON2) {
+            if (Boolean.getBoolean("runelite.android.mousePress")) {
+                // A real middle button always moves the camera, even over an interface.
+                mode = Mode.CAMERA;
+                return e;
+            }
             Client client = client();
             Component canvas = client == null ? null : client.getCanvas();
             javax.swing.JViewport port = canvas == null ? null : swingViewportAt(e);

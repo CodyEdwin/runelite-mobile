@@ -650,15 +650,15 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
         if ((buttonState & MotionEvent.BUTTON_STYLUS_PRIMARY) != 0) buttonState |= MotionEvent.BUTTON_SECONDARY;
         int changedButtons = mMouseButtonState ^ buttonState;
         if ((changedButtons & MotionEvent.BUTTON_PRIMARY) != 0) {
-            AWTInputBridge.sendMousePress(AWTInputEvent.BUTTON1_DOWN_MASK,
+            AWTInputBridge.sendHardwareMousePress(AWTInputEvent.BUTTON1_DOWN_MASK,
                     (buttonState & MotionEvent.BUTTON_PRIMARY) != 0);
         }
         if ((changedButtons & MotionEvent.BUTTON_SECONDARY) != 0) {
-            AWTInputBridge.sendMousePress(AWTInputEvent.BUTTON3_DOWN_MASK,
+            AWTInputBridge.sendHardwareMousePress(AWTInputEvent.BUTTON3_DOWN_MASK,
                     (buttonState & MotionEvent.BUTTON_SECONDARY) != 0);
         }
         if ((changedButtons & MotionEvent.BUTTON_TERTIARY) != 0) {
-            AWTInputBridge.sendMousePress(AWTInputEvent.BUTTON2_DOWN_MASK,
+            AWTInputBridge.sendHardwareMousePress(AWTInputEvent.BUTTON2_DOWN_MASK,
                     (buttonState & MotionEvent.BUTTON_TERTIARY) != 0);
         }
         if ((changedButtons & MotionEvent.BUTTON_BACK) != 0) {
