@@ -12,8 +12,7 @@ import net.runelite.client.plugins.PluginManager;
 
 /**
  * Applies the launcher's Plugin Hub list: plugins switched off there are disabled (and stopped),
- * switched on are enabled, removed ones are uninstalled, and runelite.android.hubInstall adds hub
- * plugins (one-time move of the plugins the APK used to bundle).
+ * switched on are enabled, removed ones are uninstalled.
  */
 final class HubPlugins {
     private HubPlugins() {
@@ -27,11 +26,11 @@ final class HubPlugins {
 
     static void install() {
         Set<String> off = list("runelite.android.hubOff"), on = list("runelite.android.hubOn"),
-                remove = list("runelite.android.hubRemove"), add = list("runelite.android.hubInstall");
-        if (off.isEmpty() && on.isEmpty() && remove.isEmpty() && add.isEmpty()) return;
+                remove = list("runelite.android.hubRemove");
+        if (off.isEmpty() && on.isEmpty() && remove.isEmpty()) return;
         Thread t = new Thread(() -> {
             try {
-                run(off, on, remove, add);
+                run(off, on, remove);
             } catch (Throwable e) {
                 System.err.println("HubPlugins: " + e);
             }
@@ -40,14 +39,13 @@ final class HubPlugins {
         t.start();
     }
 
-    private static void run(Set<String> off, Set<String> on, Set<String> remove, Set<String> add) throws Exception {
+    private static void run(Set<String> off, Set<String> on, Set<String> remove) throws Exception {
         for (int i = 0; i < 600 && RuneLite.getInjector() == null; i++) Thread.sleep(500);
         if (RuneLite.getInjector() == null) return;
         ExternalPluginManager epm = RuneLite.getInjector().getInstance(ExternalPluginManager.class);
         PluginManager pm = RuneLite.getInjector().getInstance(PluginManager.class);
         List<String> installed = epm.getInstalledExternalPlugins();
         for (String n : remove) if (installed.contains(n)) epm.remove(n);
-        for (String n : add) if (!installed.contains(n) && !remove.contains(n)) epm.install(n);
         Set<String> done = new HashSet<>();
         for (int i = 0; i < 90; i++) {
             for (Plugin p : pm.getPlugins()) {

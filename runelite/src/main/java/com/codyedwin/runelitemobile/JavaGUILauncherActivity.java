@@ -1576,19 +1576,6 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
         if (on.length() > 0) args.add("-Drunelite.android.hubOn=" + on);
         if (!remove.isEmpty()) args.add("-Drunelite.android.hubRemove=" + String.join(",", remove));
         android.content.SharedPreferences.Editor ed = p.edit().remove(Tools.PREF_HUB_REMOVE);
-        if (!p.getBoolean(Tools.PREF_HUB_MIGRATED, false)) {
-            StringBuilder add = new StringBuilder();
-            File[] hub = Tools.getHubPluginDir().listFiles();
-            for (String n : Tools.FORMERLY_BUNDLED_HUB_PLUGINS) {
-                boolean have = false;
-                if (hub != null) for (File f : hub) have |= n.equals(Tools.hubInternalName(f.getName()));
-                boolean wasOff = false;
-                for (String k : p.getAll().keySet()) wasOff |= k.startsWith("runelitePluginOff:" + n + "_") && p.getBoolean(k, false);
-                if (!have && !wasOff) add.append(n).append(',');
-            }
-            if (add.length() > 0) args.add("-Drunelite.android.hubInstall=" + add);
-            ed.putBoolean(Tools.PREF_HUB_MIGRATED, true);
-        }
         ed.apply();
     }
 }

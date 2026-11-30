@@ -259,13 +259,6 @@ public final class Tools {
         return SDK_INT < 30 || Environment.isExternalStorageManager();
     }
 
-    /** Plugin Hub plugins the APK used to bundle as sideloaded jars; installed from the hub once instead. */
-    public static final String[] FORMERLY_BUNDLED_HUB_PLUGINS = {"bank-skill-sorting", "banked-experience",
-            "barracuda-trials-pathfinder", "boat-hider", "cox-additions", "cox-qol", "cox-scouter-external", "damage-counter",
-            "detached-camera", "easy-blastfurnace", "equipment-inspector", "farming-patch-advisor", "gps", "low-detail-chambers",
-            "milestone-levels", "port-tasks", "quest-helper", "resource-packs", "sailing-reorderer", "sailing", "salvage-sack",
-            "ship-renamer", "skills-tab-progress-bars", "tictac7x-motherlode", "tile-packs", "xeric-guide"};
-
     /** Plugin Hub jars RuneLite downloaded (~/.runelite/plugins/internalName_hash.jar). */
     public static File getHubPluginDir() {
         return new File(getRuneLiteDir(), ".runelite/plugins");
@@ -283,7 +276,6 @@ public final class Tools {
     }
 
     public static final String PREF_HUB_REMOVE = "runeliteHubRemove";
-    public static final String PREF_HUB_MIGRATED = "runeliteHubMigrated";
 
     /** Pref: true = the user removed this jar; the updater won't bring it back. */
     public static String runeLitePluginRemovedKey(String jarName) {
