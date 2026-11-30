@@ -20,8 +20,7 @@ import net.runelite.client.plugins.PluginManager;
 /**
  * Hot-reloads plugin jars from /sdcard/RuneLite/plugins: when a jar there changes (or is added or
  * removed) its plugins are stopped and the new build is loaded and started, without restarting
- * RuneLite. The launcher already copied the jars present at PLAY into sideloaded-plugins. With the
- * custom client, /sdcard/RuneLite/custom-plugins ("Update custom plugins") is watched too.
+ * RuneLite. The launcher already copied the jars present at PLAY into sideloaded-plugins.
  */
 final class DevPluginReloader {
     private static final Map<String, String> stamps = new HashMap<>();
@@ -38,7 +37,6 @@ final class DevPluginReloader {
     static void install() {
         List<File> dirs = new ArrayList<>();
         dirs.add(dir());
-        if (Boolean.getBoolean("runelite.android.custom")) dirs.add(new File(dir().getParentFile(), "custom-plugins"));
         Thread t = new Thread(() -> {
             try {
                 scan(dirs, true);

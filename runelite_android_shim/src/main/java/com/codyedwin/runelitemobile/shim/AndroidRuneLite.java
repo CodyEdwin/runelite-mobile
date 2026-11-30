@@ -41,6 +41,7 @@ public final class AndroidRuneLite {
         InputFocus.install();
         TouchRouter.install();
         DevPluginReloader.install();
+        HubPlugins.install();
         javax.swing.SwingUtilities.invokeLater(PerformanceMode::install);
         javax.swing.SwingUtilities.invokeLater(GpuMode::install);
 

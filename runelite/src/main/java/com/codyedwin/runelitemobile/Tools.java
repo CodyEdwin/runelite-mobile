@@ -246,17 +246,12 @@ public final class Tools {
         return new File(getRuneLiteDir(), "sideloaded-plugins");
     }
 
-    /** Shared dev folder: jars here load in both normal and custom mode (needs "All files access" on Android 11+). */
+    /** The sideloaded plugins: every jar here loads at PLAY (needs "All files access" on Android 11+). */
     public static File getSdcardPluginDir() {
         return new File(Environment.getExternalStorageDirectory(), "RuneLite/plugins");
     }
 
-    /** Updated custom-client plugin jars ("Update custom plugins"); custom mode only, override the bundled ones. */
-    public static File getSdcardCustomPluginDir() {
-        return new File(Environment.getExternalStorageDirectory(), "RuneLite/custom-plugins");
-    }
-
-    /** Release the "Update custom plugins" button downloads jars from (scripts/publish_custom_plugins.sh). */
+    /** Release the plugin updater (Ctrl+Shift+U / Update) downloads jars from (scripts/publish_custom_plugins.sh). */
     public static final String CUSTOM_PLUGINS_URL = "https://github.com/CodyEdwin/runelite-mobile/releases/download/custom-plugins/";
     private static final String CUSTOM_PLUGINS_API = "https://api.github.com/repos/CodyEdwin/runelite-mobile/releases/tags/custom-plugins";
 
@@ -264,172 +259,86 @@ public final class Tools {
         return SDK_INT < 30 || Environment.isExternalStorageManager();
     }
 
-    /** Bundled plugin jars (Cody's VPS plugins) inside the APK. */
-    public static final String RUNELITE_BUNDLED_PLUGINS_ASSET = "runelite/sideloaded-plugins";
-    /** Plugin jars built from runelite-automation, loaded only with the custom client. */
-    public static final String RUNELITE_CUSTOM_PLUGINS_ASSET = "runelite/custom-plugins";
+    /** Plugin Hub plugins the APK used to bundle as sideloaded jars; installed from the hub once instead. */
+    public static final String[] FORMERLY_BUNDLED_HUB_PLUGINS = {"bank-skill-sorting", "banked-experience",
+            "barracuda-trials-pathfinder", "boat-hider", "cox-additions", "cox-qol", "cox-scouter-external", "damage-counter",
+            "detached-camera", "easy-blastfurnace", "equipment-inspector", "farming-patch-advisor", "gps", "low-detail-chambers",
+            "milestone-levels", "port-tasks", "quest-helper", "resource-packs", "sailing-reorderer", "sailing", "salvage-sack",
+            "ship-renamer", "skills-tab-progress-bars", "tictac7x-motherlode", "tile-packs", "xeric-guide"};
 
-    public static boolean useCustomRuneLite(Context context) {
-        return androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
-                .getBoolean(com.codyedwin.runelitemobile.prefs.LauncherPreferences.PREF_KEY_RUNELITE_CUSTOM, false);
+    /** Plugin Hub jars RuneLite downloaded (~/.runelite/plugins/internalName_hash.jar). */
+    public static File getHubPluginDir() {
+        return new File(getRuneLiteDir(), ".runelite/plugins");
     }
+
+    /** "quest-helper_CIIM...BU.jar" -> "quest-helper", null for anything else. */
+    public static String hubInternalName(String jar) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.+)_[A-Za-z0-9_-]{43}\\.jar$").matcher(jar);
+        return m.matches() ? m.group(1) : null;
+    }
+
+    /** Pref: "off"/"on" chosen in the launcher's Plugin Hub list (absent = leave RuneLite's setting). */
+    public static String hubStateKey(String internalName) {
+        return "runeliteHub:" + internalName;
+    }
+
+    public static final String PREF_HUB_REMOVE = "runeliteHubRemove";
+    public static final String PREF_HUB_MIGRATED = "runeliteHubMigrated";
+
+    /** Pref: true = the user removed this jar; the updater won't bring it back. */
+    public static String runeLitePluginRemovedKey(String jarName) {
+        return "runelitePluginRemoved:" + jarName;
+    }
+
+    private static final String PREF_UPDATER_MANAGED = "runeliteUpdaterManaged";
+
     /** Plugins that cannot work on Android (no OpenGL), never copied into RuneLite's folder. */
     public static boolean isKnownBrokenRuneLitePlugin(String name) {
         return name.toLowerCase(java.util.Locale.ROOT).startsWith("117hd");
     }
 
-    /**
-     * Build RuneLite's ~/.runelite/sideloaded-plugins (only read in developer mode) from the plugins
-     * bundled in the APK plus the jars the user put in the visible sideloaded-plugins folder.
-     * When {@code enabled} is false the folder is emptied so RuneLite loads none of them; the
-     * visible folder is never touched.
-     */
     /** Pref key: true = this sideloadable jar is switched off (RuneLitePluginsActivity). Default on. */
     public static String runeLitePluginOffKey(String jarName) {
         return "runelitePluginOff:" + jarName;
     }
 
-    /** Bundled plugin jar names in the APK (without known-broken ones). */
-    public static java.util.List<String> listBundledRuneLitePlugins(Context context) {
-        java.util.List<String> out = new java.util.ArrayList<>();
-        try {
-            String[] bundled = context.getAssets().list(RUNELITE_BUNDLED_PLUGINS_ASSET);
-            if (bundled != null) for (String n : bundled) if (n.endsWith(".jar") && !isKnownBrokenRuneLitePlugin(n)) out.add(n);
-        } catch (IOException ignored) {
-        }
-        return out;
-    }
-
     /**
-     * @param custom custom client: only the runelite-automation plugin jars, nothing else (the
-     *               regular bundled and user jars and their on/off switches are ignored)
+     * Mirror /sdcard/RuneLite/plugins into ~/.runelite/sideloaded-plugins (read in developer mode):
+     * only jars in that folder that aren't switched off. Disabled = the mirror is emptied.
      */
-    public static void syncRuneLiteSideloadedPlugins(Context context, boolean enabled, boolean custom) throws IOException {
-        File visible = getRuneLiteSideloadDir();
+    public static void syncRuneLiteSideloadedPlugins(Context context, boolean enabled) throws IOException {
         File target = new File(getRuneLiteDir(), ".runelite/sideloaded-plugins");
-        FileUtils.ensureDirectory(visible);
         FileUtils.ensureDirectory(target);
-        File manifest = new File(target, ".mirrored");
-        File bundledMarker = new File(target, ".bundled-version");
-        if (!enabled && !custom) {
-            File[] old = target.listFiles((dir, name) -> name.endsWith(".jar"));
-            if (old != null) for (File f : old) f.delete();
-            manifest.delete();
-            bundledMarker.delete();
-            Log.i("RuneLitePlugins", "Sideloaded plugins disabled: cleared " + target);
-            return;
-        }
-        android.content.SharedPreferences off = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
-        java.util.Set<String> previous = new java.util.HashSet<>();
-        if (manifest.isFile()) {
-            try (InputStream input = new FileInputStream(manifest)) {
-                for (String line : read(input).split("\n")) if (!line.trim().isEmpty()) previous.add(line.trim());
+        new File(target, ".mirrored").delete();
+        new File(target, ".bundled-version").delete();
+        android.content.SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
+        File sdcardDir = getSdcardPluginDir();
+        java.util.Set<String> present = new java.util.HashSet<>();
+        if (enabled && hasAllFilesAccess()) {
+            //noinspection ResultOfMethodCallIgnored
+            sdcardDir.mkdirs();
+            // One-time move of jars from the old app folder.
+            File[] old = getRuneLiteSideloadDir().listFiles((d, n) -> n.endsWith(".jar"));
+            if (old != null) for (File f : old) {
+                File dest = new File(sdcardDir, f.getName());
+                if (!dest.exists()) org.apache.commons.io.FileUtils.copyFile(f, dest);
+                f.delete();
             }
-        }
-        java.util.Set<String> present = new java.util.LinkedHashSet<>();
-
-        // 1. Bundled jars: re-extract only when the APK changed (or a jar is missing).
-        String assetDir = custom ? RUNELITE_CUSTOM_PLUGINS_ASSET : RUNELITE_BUNDLED_PLUGINS_ASSET;
-        String[] bundled = context.getAssets().list(assetDir);
-        String apkVersion;
-        try {
-            android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-            apkVersion = info.lastUpdateTime + ":" + info.versionCode;
-        } catch (Exception e) {
-            apkVersion = "unknown";
-        }
-        apkVersion = assetDir + ":" + apkVersion;
-        String installedVersion = null;
-        if (bundledMarker.isFile()) {
-            try (InputStream input = new FileInputStream(bundledMarker)) {
-                installedVersion = read(input).trim();
-            }
-        }
-        // Custom mode always re-extracts (5 small jars) so a removed override falls back to the bundled jar.
-        boolean refreshBundled = custom || !apkVersion.equals(installedVersion);
-        if (bundled != null) {
-            for (String name : bundled) {
-                if (!name.endsWith(".jar") || isKnownBrokenRuneLitePlugin(name)) continue;
-                if (!custom && off.getBoolean(runeLitePluginOffKey(name), false)) continue; // switched off by the user
-                present.add(name);
-                File copy = new File(target, name);
-                if (refreshBundled || !copy.isFile()) {
-                    try (InputStream in = context.getAssets().open(assetDir + "/" + name);
-                         FileOutputStream out = new FileOutputStream(copy)) {
-                        IOUtils.copy(in, out);
-                    }
-                }
-            }
-        }
-        try (FileOutputStream output = new FileOutputStream(bundledMarker)) {
-            output.write(apkVersion.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        }
-
-        // 2. User jars from the visible folder (a same-named user jar wins over the bundled one).
-        File[] jars = custom ? null : visible.listFiles((dir, name) -> name.endsWith(".jar"));
-        if (jars != null) {
-            for (File jar : jars) {
-                if (isKnownBrokenRuneLitePlugin(jar.getName())) {
-                    Log.i("RuneLitePlugins", "Skipping " + jar.getName() + " (needs OpenGL, not available on Android)");
-                    continue;
-                }
-                if (off.getBoolean(runeLitePluginOffKey(jar.getName()), false)) {
-                    Log.i("RuneLitePlugins", "Skipping " + jar.getName() + " (switched off)");
-                    continue;
-                }
+            File[] jars = sdcardDir.listFiles((d, n) -> n.endsWith(".jar"));
+            if (jars != null) for (File jar : jars) {
+                if (isKnownBrokenRuneLitePlugin(jar.getName()) || prefs.getBoolean(runeLitePluginOffKey(jar.getName()), false)) continue;
                 present.add(jar.getName());
                 File copy = new File(target, jar.getName());
-                if (!copy.isFile() || copy.length() != jar.length() || copy.lastModified() < jar.lastModified()) {
+                if (!copy.isFile() || copy.length() != jar.length() || copy.lastModified() != jar.lastModified()) {
                     org.apache.commons.io.FileUtils.copyFile(jar, copy);
                 }
             }
-        }
-        // 2b. Dev jars from /sdcard/RuneLite/plugins (any mode) and, in custom mode, updated custom
-        // plugins from /sdcard/RuneLite/custom-plugins; both win over same-named jars above.
-        File sdcardDir = getSdcardPluginDir();
-        if (hasAllFilesAccess()) {
-            //noinspection ResultOfMethodCallIgnored
-            sdcardDir.mkdirs();
-            File[] devJars = sdcardDir.listFiles((dir, name) -> name.endsWith(".jar"));
-            if (custom) {
-                File[] updated = getSdcardCustomPluginDir().listFiles((dir, name) -> name.endsWith(".jar"));
-                if (updated != null) {
-                    java.util.List<File> all = new java.util.ArrayList<>(java.util.Arrays.asList(updated));
-                    if (devJars != null) all.addAll(java.util.Arrays.asList(devJars));
-                    devJars = all.toArray(new File[0]);
-                }
-            }
-            if (devJars != null) {
-                for (File jar : devJars) {
-                    if (!custom && off.getBoolean(runeLitePluginOffKey(jar.getName()), false)) continue;
-                    present.add(jar.getName());
-                    File copy = new File(target, jar.getName());
-                    if (!copy.isFile() || copy.length() != jar.length() || copy.lastModified() != jar.lastModified()) {
-                        org.apache.commons.io.FileUtils.copyFile(jar, copy);
-                    }
-                }
-            }
-        } else {
+        } else if (enabled) {
             Log.i("RuneLitePlugins", "No all-files access; skipping " + sdcardDir);
         }
-        // 3. Drop jars we put there earlier that are gone now (and anything known broken).
-        for (String name : previous) {
-            if (!present.contains(name)) new File(target, name).delete();
-        }
-        File[] existing = target.listFiles((dir, name) -> name.endsWith(".jar"));
-        if (existing != null) for (File f : existing) {
-            // known broken, or switched off by the user (only RuneLite's mirror copy; the APK and the
-            // visible folder are untouched, so switching it back on restores it); the custom client
-            // gets nothing but its own plugins
-            if (isKnownBrokenRuneLitePlugin(f.getName()) || (custom ? !present.contains(f.getName())
-                    : off.getBoolean(runeLitePluginOffKey(f.getName()), false))) f.delete();
-        }
-        StringBuilder mirrored = new StringBuilder();
-        for (String name : present) mirrored.append(name).append('\n');
-        try (FileOutputStream output = new FileOutputStream(manifest)) {
-            output.write(mirrored.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        }
-        Log.i("RuneLitePlugins", (custom ? "Custom client plugins: " : "Sideloaded plugins: ") + present.size() + " jars in " + target);
+        File[] existing = target.listFiles((d, n) -> n.endsWith(".jar"));
+        if (existing != null) for (File f : existing) if (!present.contains(f.getName())) f.delete();
+        Log.i("RuneLitePlugins", "Sideloaded plugins: " + present.size() + " jars from " + sdcardDir);
     }
 
     /** Android entry point + overrides, see runelite_android_shim/ in the repository root. */
@@ -522,9 +431,8 @@ public final class Tools {
         ensureRuneLiteInstalled(activity);
         String runtimeName = getRuneLiteRuntimeName(activity);
         // Official RuneLite release from bootstrap.json (downloaded/verified here), or the bundled jar.
-        com.codyedwin.runelitemobile.runeliteupdate.RuneLiteBootstrap.LaunchPlan plan = useCustomRuneLite(activity)
-                ? com.codyedwin.runelitemobile.runeliteupdate.RuneLiteUpdates.prepareCustomLaunch(activity)
-                : com.codyedwin.runelitemobile.runeliteupdate.RuneLiteUpdates.prepareLaunch(activity);
+        com.codyedwin.runelitemobile.runeliteupdate.RuneLiteBootstrap.LaunchPlan plan =
+                com.codyedwin.runelitemobile.runeliteupdate.RuneLiteUpdates.prepareLaunch(activity);
 
         Intent intent = new Intent(activity, JavaGUILauncherActivity.class);
         intent.putExtra(JavaGUILauncherActivity.EXTRA_RUNELITE, true);
@@ -1037,24 +945,28 @@ public final class Tools {
     }
 
 
-    /** Downloads the latest custom plugin jars into /sdcard/RuneLite/custom-plugins; a running game hot-reloads them. */
+    /**
+     * Downloads the latest plugin jars into /sdcard/RuneLite/plugins (a running game hot-reloads them).
+     * Jars the user removed are skipped; jars taken off the release are deleted if the updater put them there.
+     */
     public static String updateCustomPlugins(Context context) {
         String result;
         try {
-            File dir = getSdcardCustomPluginDir();
+            android.content.SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
+            File dir = getSdcardPluginDir();
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
             java.util.List<String> release = releasePluginNames();
-            java.util.Set<String> names = new java.util.TreeSet<>(release);
-            String[] bundled = context.getAssets().list(RUNELITE_CUSTOM_PLUGINS_ASSET);
-            if (bundled != null) names.addAll(java.util.Arrays.asList(bundled));
-            int updated = 0, same = 0;
+            if (release.isEmpty()) return "Plugin update failed: couldn't read the plugin list";
+            java.util.Set<String> managed = new java.util.HashSet<>(prefs.getStringSet(PREF_UPDATER_MANAGED, java.util.Collections.emptySet()));
+            int updated = 0, same = 0, removed = 0;
             StringBuilder failed = new StringBuilder();
-            for (String name : names) {
-                if (!name.endsWith(".jar")) continue;
+            for (String name : release) {
+                if (prefs.getBoolean(runeLitePluginRemovedKey(name), false)) continue;
                 try {
                     byte[] data = download(CUSTOM_PLUGINS_URL + name);
                     File target = new File(dir, name);
+                    managed.add(name);
                     if (target.isFile() && java.util.Arrays.equals(data, org.apache.commons.io.FileUtils.readFileToByteArray(target))) {
                         same++;
                         continue;
@@ -1068,15 +980,14 @@ public final class Tools {
                     android.util.Log.w("RuneLitePlugins", "Update " + name + " failed", e);
                 }
             }
-            // Plugins taken off the release are removed too (only when the release list was read).
-            int removed = 0;
-            File[] local = release.isEmpty() ? null : dir.listFiles((d, n) -> n.endsWith(".jar"));
-            if (local != null) for (File f : local) {
-                if (!names.contains(f.getName()) && f.delete()) removed++;
+            for (String name : new java.util.ArrayList<>(managed)) {
+                if (release.contains(name)) continue;
+                managed.remove(name);
+                if (new File(dir, name).delete()) removed++;
             }
+            prefs.edit().putStringSet(PREF_UPDATER_MANAGED, managed).apply();
             result = updated + " updated, " + same + " already current" + (removed > 0 ? ", " + removed + " removed" : "")
-                    + (failed.length() > 0 ? ", failed:" + failed : "")
-                    + (useCustomRuneLite(context) ? "" : ". Used only with custom RuneLite on.");
+                    + (failed.length() > 0 ? ", failed:" + failed : "");
         } catch (Exception e) {
             result = "Plugin update failed: " + e.getMessage();
         }
@@ -1103,7 +1014,7 @@ public final class Tools {
                 if (name.endsWith(".jar") && name.indexOf('/') < 0) names.add(name);
             }
         } catch (Exception e) {
-            android.util.Log.w("RuneLitePlugins", "Release listing failed, using bundled plugin list", e);
+            android.util.Log.w("RuneLitePlugins", "Release listing failed", e);
         }
         return names;
     }

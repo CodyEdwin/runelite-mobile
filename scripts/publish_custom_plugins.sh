@@ -1,18 +1,18 @@
 #!/bin/sh
-# Publishes the custom plugin jars to the "custom-plugins" release, where the launcher's
-# "Update custom plugins" button downloads them. plugins.txt lists every jar, so new plugins
-# reach the app without an APK update. Run after scripts/update_custom_runelite.sh.
+# Publishes release-plugins/*.jar to the "custom-plugins" release, where the plugin updater
+# (Ctrl+Shift+U in game, Update in the launcher) downloads them into /sdcard/RuneLite/plugins.
+# plugins.txt lists every jar, so new plugins reach the app without an APK update.
 set -e
 cd "$(dirname "$0")/.."
 TAG=custom-plugins
-DIR=runelite/src/main/assets/runelite/custom-plugins
+DIR=release-plugins
 VERSION=$(cat runelite/src/main/assets/components/runelite/version 2>/dev/null || echo unknown)
 if ! gh release view "$TAG" >/dev/null 2>&1; then
     gh release create "$TAG" --latest=false --title "Custom plugins (latest)" \
-        --notes "Plugin jars for the custom RuneLite. The app's \"Update custom plugins\" button downloads these."
+        --notes "Plugin jars for RuneLite Mobile."
 fi
 INDEX=$(mktemp -d)/plugins.txt
 (cd "$DIR" && ls *.jar) > "$INDEX"
 gh release upload "$TAG" "$DIR"/*.jar "$INDEX" --clobber
-gh release edit "$TAG" --notes "Plugin jars for the custom RuneLite ($VERSION). The app's \"Update custom plugins\" button downloads these into /sdcard/RuneLite/custom-plugins."
+gh release edit "$TAG" --notes "Plugin jars built against official RuneLite $VERSION. Ctrl+Shift+U in game (or Update in the launcher) downloads them into /sdcard/RuneLite/plugins."
 echo "Published $(ls "$DIR"/*.jar | wc -l) jar(s) to $TAG ($VERSION)"

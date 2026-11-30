@@ -364,12 +364,12 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
         add(graphics, toggle("Pad game from rounded screen corners", LauncherPreferences.PREF_KEY_RUNELITE_CORNER_PAD, false));
 
         LinearLayout client = section(list, "CLIENT & PLUGINS");
-        add(client, toggle("Use custom RuneLite (my plugins only)", LauncherPreferences.PREF_KEY_RUNELITE_CUSTOM, false));
-        add(client, toggle("Load sideloaded plugins", LauncherPreferences.PREF_KEY_RUNELITE_SIDELOADED, true));
-        add(client, action("Choose sideloaded plugins", v -> startActivity(new Intent(this, RuneLitePluginsActivity.class))));
+        add(client, toggle("Load sideloaded plugins (/sdcard/RuneLite/plugins)", LauncherPreferences.PREF_KEY_RUNELITE_SIDELOADED, true));
+        add(client, action("Sideloaded plugins", v -> startActivity(new Intent(this, RuneLitePluginsActivity.class))));
+        add(client, action("Plugin Hub plugins", v -> startActivity(new Intent(this, RuneLitePluginsActivity.class)
+                .putExtra(RuneLitePluginsActivity.EXTRA_HUB, true))));
         add(client, action("Import plugin (.jar)", v -> importPlugin()));
-        add(client, action("Dev plugins: /sdcard/RuneLite/plugins", v -> sdcardPlugins()));
-        add(client, action("Update custom plugins (download latest)", v -> updateCustomPlugins()));
+        add(client, action("Update my plugins (download latest)", v -> updateCustomPlugins()));
         add(client, action("RuneLite version & updates", v -> RuneLiteUpdates.showDialog(this)));
 
         LinearLayout controls = section(list, "CONTROLS");
@@ -386,7 +386,7 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
         LinearLayout overlays = section(list, "OVERLAYS");
         add(overlays, toggle("FPS / temperature", LauncherPreferences.PREF_KEY_RUNELITE_STATS_OVERLAY, false));
         add(overlays, toggle("Battery %  (Ctrl+Shift+B in game)", LauncherPreferences.PREF_KEY_RUNELITE_BATTERY_OVERLAY, false));
-        add(overlays, toggle("RSBuddy start/stop button (custom RuneLite)", LauncherPreferences.PREF_KEY_RUNELITE_RSBUDDY_BUTTON, true));
+        add(overlays, toggle("RSBuddy start/stop button", LauncherPreferences.PREF_KEY_RUNELITE_RSBUDDY_BUTTON, true));
 
         LinearLayout files = section(list, "FILES & SYSTEM");
         add(files, action("Open game directory", v -> Tools.openPath(this, Tools.getRuneLiteDir(), false)));
@@ -408,7 +408,7 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
 
     private void updateModeSummary() {
         if (modeSummary == null) return;
-        StringBuilder sb = new StringBuilder(prefs.getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_CUSTOM, false) ? "Custom client" : "Standard client");
+        StringBuilder sb = new StringBuilder("RuneLite");
         sb.append("  ·  ").append(prefs.getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_GPU, false) ? "GPU" : "Software");
         if (prefs.getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_TOUCH_MODE, false)) sb.append("  ·  Touch Mode");
         int scale = LauncherPreferences.renderScale(prefs);
@@ -961,8 +961,7 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
     }
 
     /**
-     * Downloads the newest custom-client plugin jars into /sdcard/RuneLite/custom-plugins, where they
-     * replace the bundled ones (custom mode) and hot-reload while the game runs.
+     * Downloads the newest plugin jars into /sdcard/RuneLite/plugins; they hot-reload while the game runs.
      */
     private void updateCustomPlugins() {
         if (!Tools.hasAllFilesAccess()) {
@@ -981,7 +980,7 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
         if (!Tools.hasAllFilesAccess()) {
             new androidx.appcompat.app.AlertDialog.Builder(this)
                     .setTitle("Allow all files access")
-                    .setMessage("Jars in /sdcard/RuneLite/plugins load at every launch (normal and custom mode). "
+                    .setMessage("Sideloaded plugins are the jars in /sdcard/RuneLite/plugins. "
                             + "Android needs \"All files access\" for that folder.")
                     .setPositiveButton("Allow", (d, w) -> {
                         try {
@@ -1083,7 +1082,7 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
         } catch (Exception e) {
             Tools.showError(this, e);
         }
-        Toast.makeText(this, count + " plugin(s) imported into sideloaded-plugins", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, count + " plugin(s) imported into /sdcard/RuneLite/plugins", Toast.LENGTH_LONG).show();
     }
 
     private boolean copyPlugin(Uri uri) throws Exception {
@@ -1097,8 +1096,13 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
             return false;
         }
         name = new File(name).getName();
-        File dir = Tools.getRuneLiteSideloadDir();
+        if (!Tools.hasAllFilesAccess()) {
+            sdcardPlugins();
+            return false;
+        }
+        File dir = Tools.getSdcardPluginDir();
         dir.mkdirs();
+        prefs.edit().remove(Tools.runeLitePluginRemovedKey(name)).apply();
         try (InputStream in = getContentResolver().openInputStream(uri);
              FileOutputStream out = new FileOutputStream(new File(dir, name))) {
             IOUtils.copy(in, out);

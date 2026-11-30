@@ -97,19 +97,14 @@ public class LauncherPreferences {
         return sb.append(android.view.KeyEvent.keyCodeToString(k[1]).replace("KEYCODE_", "")).toString();
     }
 
-    /** In-game RSBuddy start/stop button (custom RuneLite only). */
+    /** In-game RSBuddy start/stop button (shown when rsbuddy.jar is loaded). */
     public static final String PREF_KEY_RUNELITE_RSBUDDY_BUTTON = "runeliteRsbuddyButton";
 
     public static int renderScale(android.content.SharedPreferences p) {
         return p.getInt(PREF_KEY_RUNELITE_RENDER_SCALE, p.getBoolean(PREF_KEY_RUNELITE_PERFORMANCE, false) ? 65 : 100);
     }
-    /** Load the bundled + user sideloaded RuneLite plugins (default on). */
+    /** Load the sideloaded plugins in /sdcard/RuneLite/plugins (default on). */
     public static final String PREF_KEY_RUNELITE_SIDELOADED = "runeliteLoadSideloadedPlugins";
-    /**
-     * Launch the custom client bundled in the APK (built from runelite-automation) with only its
-     * plugins (rsbuddy, xplogger, ...); no update check, regular sideloaded plugins skipped.
-     */
-    public static final String PREF_KEY_RUNELITE_CUSTOM = "runeliteUseCustomClient";
     /** Last RuneLite profile picked on the launcher screen. */
     public static final String PREF_KEY_RUNELITE_PROFILE = "runeliteProfile";
 

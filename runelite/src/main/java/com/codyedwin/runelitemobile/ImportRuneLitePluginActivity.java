@@ -15,8 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * "Open with" / "Share" target for RuneLite plugin jars: copies them into the sideloaded-plugins
- * folder (see {@link Tools#getRuneLiteSideloadDir()}); RuneLite loads them on its next start.
+ * "Open with" / "Share" target for RuneLite plugin jars: copies them into
+ * /sdcard/RuneLite/plugins (see {@link Tools#getSdcardPluginDir()}); a running game hot-reloads them.
  */
 public class ImportRuneLitePluginActivity extends Activity {
     @Override
@@ -41,7 +41,8 @@ public class ImportRuneLitePluginActivity extends Activity {
         StringBuilder errors = new StringBuilder();
         try {
             Tools.initStorageConstants(getApplicationContext());
-            File dir = Tools.getRuneLiteSideloadDir();
+            File dir = Tools.getSdcardPluginDir();
+            if (!Tools.hasAllFilesAccess()) throw new java.io.IOException("RuneLite Mobile needs All files access for /sdcard/RuneLite/plugins");
             com.codyedwin.runelitemobile.utils.FileUtils.ensureDirectory(dir);
             for (Uri uri : uris) {
                 String name = null;
@@ -65,7 +66,7 @@ public class ImportRuneLitePluginActivity extends Activity {
             errors.append(e.getMessage());
         }
         String msg = imported > 0
-                ? "Imported " + imported + " RuneLite plugin jar(s). Restart RuneLite to load them."
+                ? "Imported " + imported + " RuneLite plugin jar(s) into /sdcard/RuneLite/plugins."
                 : "No plugin imported. " + errors;
         Toast.makeText(this, msg.trim(), Toast.LENGTH_LONG).show();
         finish();

@@ -41,20 +41,21 @@ Package: `com.codyedwin.runelitemobile` (debug builds add `.debug`).
   shortcut start the game straight away with your saved settings, or bring it back to the front if
   it is already running.
 - **Sound**: game audio through Android.
-- **Custom RuneLite**: *Use custom RuneLite (my plugins only)* launches the client built from
-  [runelite-automation](https://github.com/CodyEdwin/runelite-automation) with only its plugins
-  (rsbuddy incl. Android input, xplogger, fullscreen, currenthit, mouseeffects); no update check,
-  regular sideloaded plugins are skipped. Refresh with `scripts/update_custom_runelite.sh`.
+- **Official RuneLite only**: the app always runs the official RuneLite release. My plugins
+  (built from [runelite-automation](https://github.com/CodyEdwin/runelite-automation) against that
+  release) are sideloaded jars. Refresh the bundled fallback client and plugin jars with `scripts/update_runelite.sh`.
+- **Plugin lists**: *Sideloaded plugins* lists only the jars in `/sdcard/RuneLite/plugins`;
+  *Plugin Hub plugins* lists the plugins installed from the hub. Each can be switched off for the
+  next start or removed.
 - **Battery overlay**: optional battery % at the top center, green/yellow/orange/red by level, blue with ⚡ while charging. Ctrl+Shift+B shows/hides it in game.
 - **Launcher (v0.5.0)**: home screen with PLAY, profile import/export and Screenshots/Plugins/Logs/Settings tiles; all toggles and tools live in a grouped Settings screen. Works in portrait and landscape.
 - **Screenshots gallery**: launcher button that browses RuneLite's screenshots (newest first, per character/category) with full-screen view, Share, Save to Pictures/RuneLite and Delete. New screenshots are also copied to /sdcard/RuneLite/screenshots (needs All files access) and the gallery shows those copies too.
 - **Touch lock shortcut**: a hardware-keyboard combo (default Ctrl+Shift+L, set in the launcher) blocks
   finger touches in game while mouse and keyboard keep working; press it again to unlock. A 5-finger touch also toggles it.
-- **Update custom plugins without a new APK**: the launcher's **Update custom plugins** button downloads
+- **Update plugins without a new APK**: Ctrl+Shift+U in game (or *Update* in the launcher) downloads
   the newest jars from the [`custom-plugins`](https://github.com/CodyEdwin/runelite-mobile/releases/tag/custom-plugins)
-  release into `/sdcard/RuneLite/custom-plugins`. In custom mode they replace the bundled jars of the same
-  name and hot-reload within ~2 s while the game runs. Publish with `scripts/update_custom_runelite.sh`
-  followed by `scripts/publish_custom_plugins.sh`.
+  release into `/sdcard/RuneLite/plugins`; they hot-reload within ~2 s. Removed plugins are skipped.
+  Publish with `scripts/update_runelite.sh` followed by `scripts/publish_custom_plugins.sh`.
 - **Updater**: *RuneLite version & updates* keeps the client current from RuneLite's official
   bootstrap, with the bundled version as a fallback.
 - **Render resolution**: a 25–100% slider (replaces Performance mode). Below 100% the game renders

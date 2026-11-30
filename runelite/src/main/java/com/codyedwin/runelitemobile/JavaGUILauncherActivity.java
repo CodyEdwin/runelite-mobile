@@ -404,7 +404,7 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 // Native helpers loaded by the shim (AAudio sound output, GPU mode).
                 args.add("-Drunelite.android.nativeDir=" + getApplicationInfo().nativeLibraryDir);
                 args.add("-Drunelite.android.stallProfiler=true");
-                if (Tools.useCustomRuneLite(this)) args.add("-Drunelite.android.custom=true");
+                addHubPluginArgs(args);
                 if (androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
                         .getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_TOUCH_MODE, false)) {
                     args.add("-Drunelite.android.touchMode=true");
@@ -477,8 +477,7 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 try {
                     Tools.syncRuneLiteSideloadedPlugins(this,
                             androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getBoolean(
-                                    com.codyedwin.runelitemobile.prefs.LauncherPreferences.PREF_KEY_RUNELITE_SIDELOADED, true),
-                            Tools.useCustomRuneLite(this));
+                                    com.codyedwin.runelitemobile.prefs.LauncherPreferences.PREF_KEY_RUNELITE_SIDELOADED, true));
                 } catch (Exception e) {
                     Log.w("JavaGUILauncher", "Unable to sync sideloaded plugins", e);
                 }
@@ -848,7 +847,7 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 if (!Tools.hasAllFilesAccess()) {
                     Toast.makeText(this, "Plugin update needs All files access", Toast.LENGTH_LONG).show();
                 } else {
-                    Toast.makeText(this, "Updating custom plugins...", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, "Updating plugins...", Toast.LENGTH_SHORT).show();
                     new Thread(() -> {
                         String result = Tools.updateCustomPlugins(this);
                         runOnUiThread(() -> Toast.makeText(this, result, Toast.LENGTH_LONG).show());
@@ -1393,7 +1392,10 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 }
             });
         }
-        if (Tools.useCustomRuneLite(this) && prefs.getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_RSBUDDY_BUTTON, true)) {
+        if (prefs.getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_RSBUDDY_BUTTON, true)
+                && prefs.getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_SIDELOADED, true)
+                && new File(Tools.getSdcardPluginDir(), "rsbuddy.jar").isFile()
+                && !prefs.getBoolean(Tools.runeLitePluginOffKey("rsbuddy.jar"), false)) {
             Button rsb = createKeyButton("RSBuddy ⏯", (int) (8 * density), (int) (4 * density));
             rsb.setBackgroundColor(0x88000000);
             rsb.setOnClickListener(v -> {
@@ -1558,4 +1560,35 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
         AWTInputBridge.sendKey(' ', AWTInputEvent.VK_CONTROL, 0);
     }
 
+
+    /** The launcher's Plugin Hub list, applied by the shim (HubPlugins). */
+    private void addHubPluginArgs(List<String> args) {
+        android.content.SharedPreferences p = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this);
+        StringBuilder off = new StringBuilder(), on = new StringBuilder();
+        for (java.util.Map.Entry<String, ?> e : p.getAll().entrySet()) {
+            if (!e.getKey().startsWith("runeliteHub:")) continue;
+            String n = e.getKey().substring("runeliteHub:".length());
+            if ("off".equals(e.getValue())) off.append(n).append(',');
+            else if ("on".equals(e.getValue())) on.append(n).append(',');
+        }
+        java.util.Set<String> remove = p.getStringSet(Tools.PREF_HUB_REMOVE, java.util.Collections.emptySet());
+        if (off.length() > 0) args.add("-Drunelite.android.hubOff=" + off);
+        if (on.length() > 0) args.add("-Drunelite.android.hubOn=" + on);
+        if (!remove.isEmpty()) args.add("-Drunelite.android.hubRemove=" + String.join(",", remove));
+        android.content.SharedPreferences.Editor ed = p.edit().remove(Tools.PREF_HUB_REMOVE);
+        if (!p.getBoolean(Tools.PREF_HUB_MIGRATED, false)) {
+            StringBuilder add = new StringBuilder();
+            File[] hub = Tools.getHubPluginDir().listFiles();
+            for (String n : Tools.FORMERLY_BUNDLED_HUB_PLUGINS) {
+                boolean have = false;
+                if (hub != null) for (File f : hub) have |= n.equals(Tools.hubInternalName(f.getName()));
+                boolean wasOff = false;
+                for (String k : p.getAll().keySet()) wasOff |= k.startsWith("runelitePluginOff:" + n + "_") && p.getBoolean(k, false);
+                if (!have && !wasOff) add.append(n).append(',');
+            }
+            if (add.length() > 0) args.add("-Drunelite.android.hubInstall=" + add);
+            ed.putBoolean(Tools.PREF_HUB_MIGRATED, true);
+        }
+        ed.apply();
+    }
 }
