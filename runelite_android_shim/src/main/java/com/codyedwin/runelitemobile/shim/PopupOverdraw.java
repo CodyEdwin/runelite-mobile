@@ -29,15 +29,20 @@ final class PopupOverdraw {
         final Window window;
         final BufferedImage image;
         final int x, y;
-        Entry(Window window, BufferedImage image, int x, int y) {
+        /** The game canvas in window coordinates: only that part is overdrawn. */
+        final Rectangle clip;
+        Entry(Window window, BufferedImage image, int x, int y, Rectangle clip) {
             this.window = window;
             this.image = image;
             this.x = x;
             this.y = y;
+            this.clip = clip;
         }
     }
 
     private static volatile List<Entry> sEntries = new ArrayList<>();
+    /** Screen bounds of the popups/dialogs showing at the last tick. */
+    private static final java.util.Map<Window, Rectangle> sShown = new java.util.HashMap<>();
     private static boolean sInstalled;
 
     private PopupOverdraw() {
@@ -65,15 +70,18 @@ final class PopupOverdraw {
     static void snapshot() {
         if (!sInstalled) return;
         Rectangle canvas = null;
+        Window frame = null;
         for (Window w : Window.getWindows()) {
             if (w instanceof Frame && w.isShowing()) {
                 Component c = InputFocus.findCanvas(w);
                 if (c != null) {
                     canvas = new Rectangle(c.getLocationOnScreen(), c.getSize());
+                    frame = w;
                     break;
                 }
             }
         }
+        repaintUncovered(frame);
         List<Entry> entries = new ArrayList<>();
         if (canvas != null) {
             for (Window w : Window.getWindows()) {
@@ -93,7 +101,9 @@ final class PopupOverdraw {
                 } finally {
                     g.dispose();
                 }
-                entries.add(new Entry(w, image, at.x, at.y));
+                Rectangle clip = canvas.intersection(bounds);
+                clip.translate(-bounds.x, -bounds.y);
+                entries.add(new Entry(w, image, at.x, at.y, clip));
             }
         }
         sEntries = entries;
@@ -110,11 +120,39 @@ final class PopupOverdraw {
             Object lock = LockingRepaintManager.LOCK != null ? LockingRepaintManager.LOCK : g;
             synchronized (lock) {
                 try {
+                    // Only over the canvas: anywhere else Swing draws the popup itself, and a
+                    // snapshot drawn there just after the popup closed would never be cleaned up.
+                    g.clipRect(e.clip.x, e.clip.y, e.clip.width, e.clip.height);
                     g.drawImage(e.image, e.x, e.y, null);
                 } finally {
                     g.dispose();
                 }
             }
         }
+    }
+
+    /**
+     * When a popup/tooltip/dialog closes or moves, repaint the main window where it was: the
+     * expose cacio sends for it does not always reach Swing, which left pieces of it on the sidebar.
+     */
+    private static void repaintUncovered(Window frame) {
+        java.util.Map<Window, Rectangle> now = new java.util.HashMap<>();
+        for (Window w : Window.getWindows()) {
+            if (w instanceof Frame || !w.isShowing() || w.getWidth() <= 0 || w.getHeight() <= 0) continue;
+            now.put(w, new Rectangle(w.getLocationOnScreen(), w.getSize()));
+        }
+        if (frame instanceof RootPaneContainer) {
+            JRootPane root = ((RootPaneContainer) frame).getRootPane();
+            java.awt.Point origin = root.isShowing() ? root.getLocationOnScreen() : null;
+            for (java.util.Map.Entry<Window, Rectangle> old : sShown.entrySet()) {
+                if (origin != null && !old.getValue().equals(now.get(old.getKey()))) {
+                    Rectangle r = new Rectangle(old.getValue());
+                    r.translate(-origin.x, -origin.y);
+                    root.repaint(r.x - 2, r.y - 2, r.width + 4, r.height + 4);
+                }
+            }
+        }
+        sShown.clear();
+        sShown.putAll(now);
     }
 }

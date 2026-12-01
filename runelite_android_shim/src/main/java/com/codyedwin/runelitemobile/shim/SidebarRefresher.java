@@ -23,11 +23,12 @@ import javax.swing.SwingUtilities;
  *  - the sidebar is repainted when its bounds, selected tab, panel size or a scroll position change,
  *    and again ~100 ms and ~400 ms later (deferred layout);
  *  - mouse press/release/wheel/drag inside it schedule the same repaints;
- *  - a 1 Hz safety repaint while it is showing.
+ *  - a ~4 Hz safety repaint while it is showing (panels updated without a repaint request,
+ *    e.g. from another thread, otherwise only showed new text once hovered).
  * Disable with -Drunelite.android.noSidebarRefresh=true or ~/.runelite/android-no-sidebar-refresh.
  */
 final class SidebarRefresher {
-    private static final int SAFETY_TICKS = Integer.getInteger("runelite.android.sidebarRefreshTicks", 30);
+    private static final int SAFETY_TICKS = Integer.getInteger("runelite.android.sidebarRefreshTicks", 8);
     private static boolean sEnabled;
     private static JComponent sSidebar;
     private static long sLookupAt;
