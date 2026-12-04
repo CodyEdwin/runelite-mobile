@@ -937,11 +937,28 @@ public final class Tools {
     }
 
 
+    /** Progress callback for {@link #updateCustomPlugins(Context, PluginUpdateProgress)}. */
+    public interface PluginUpdateProgress {
+        /**
+         * @param completed jars finished so far
+         * @param total jars in the release, or 0 while the list is loading
+         * @param current jar being downloaded, or null between jars
+         */
+        void onProgress(int completed, int total, String current);
+    }
+
+    /** Downloads the latest plugin jars into /sdcard/RuneLite/plugins. */
+    public static String updateCustomPlugins(Context context) {
+        return updateCustomPlugins(context, null);
+    }
+
     /**
      * Downloads the latest plugin jars into /sdcard/RuneLite/plugins (a running game hot-reloads them).
      * Jars the user removed are skipped; jars taken off the release are deleted if the updater put them there.
+     *
+     * @param progress optional callback so the UI can show a progress bar
      */
-    public static String updateCustomPlugins(Context context) {
+    public static String updateCustomPlugins(Context context, PluginUpdateProgress progress) {
         String result;
         try {
             android.content.SharedPreferences prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
@@ -949,28 +966,38 @@ public final class Tools {
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
             java.util.List<String> release = releasePluginNames();
-            if (release.isEmpty()) return "Plugin update failed: couldn't read the plugin list";
+            if (release.isEmpty()) {
+                if (progress != null) progress.onProgress(0, 0, null);
+                return "Plugin update failed: couldn't read the plugin list";
+            }
+            final int total = release.size();
+            int index = 0;
+            if (progress != null) progress.onProgress(0, total, null);
             java.util.Set<String> managed = new java.util.HashSet<>(prefs.getStringSet(PREF_UPDATER_MANAGED, java.util.Collections.emptySet()));
             int updated = 0, same = 0, removed = 0;
             StringBuilder failed = new StringBuilder();
             for (String name : release) {
-                if (prefs.getBoolean(runeLitePluginRemovedKey(name), false)) continue;
+                if (progress != null) progress.onProgress(index, total, name);
                 try {
-                    byte[] data = download(CUSTOM_PLUGINS_URL + name);
-                    File target = new File(dir, name);
-                    managed.add(name);
-                    if (target.isFile() && java.util.Arrays.equals(data, org.apache.commons.io.FileUtils.readFileToByteArray(target))) {
-                        same++;
-                        continue;
+                    if (!prefs.getBoolean(runeLitePluginRemovedKey(name), false)) {
+                        byte[] data = download(CUSTOM_PLUGINS_URL + name);
+                        File target = new File(dir, name);
+                        managed.add(name);
+                        if (target.isFile() && java.util.Arrays.equals(data, org.apache.commons.io.FileUtils.readFileToByteArray(target))) {
+                            same++;
+                        } else {
+                            File part = new File(dir, "." + name + ".part");
+                            org.apache.commons.io.FileUtils.writeByteArrayToFile(part, data);
+                            if (!part.renameTo(target)) throw new java.io.IOException("rename failed");
+                            updated++;
+                        }
                     }
-                    File part = new File(dir, "." + name + ".part");
-                    org.apache.commons.io.FileUtils.writeByteArrayToFile(part, data);
-                    if (!part.renameTo(target)) throw new java.io.IOException("rename failed");
-                    updated++;
                 } catch (Exception e) {
                     failed.append(' ').append(name);
                     android.util.Log.w("RuneLitePlugins", "Update " + name + " failed", e);
                 }
+                index++;
+                if (progress != null) progress.onProgress(index, total, null);
             }
             for (String name : new java.util.ArrayList<>(managed)) {
                 if (release.contains(name)) continue;
@@ -980,7 +1007,9 @@ public final class Tools {
             prefs.edit().putStringSet(PREF_UPDATER_MANAGED, managed).apply();
             result = updated + " updated, " + same + " already current" + (removed > 0 ? ", " + removed + " removed" : "")
                     + (failed.length() > 0 ? ", failed:" + failed : "");
+            if (progress != null) progress.onProgress(total, total, null);
         } catch (Exception e) {
+            if (progress != null) progress.onProgress(0, 0, null);
             result = "Plugin update failed: " + e.getMessage();
         }
         return result;
