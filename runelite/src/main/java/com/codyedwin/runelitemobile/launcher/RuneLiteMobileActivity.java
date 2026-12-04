@@ -32,6 +32,7 @@ import com.codyedwin.runelitemobile.Tools;
 import com.codyedwin.runelitemobile.prefs.LauncherPreferences;
 import com.codyedwin.runelitemobile.progresskeeper.ProgressKeeper;
 import com.codyedwin.runelitemobile.runeliteupdate.RuneLiteUpdates;
+import com.codyedwin.runelitemobile.views.PluginUpdateOverlay;
 
 import org.apache.commons.io.IOUtils;
 
@@ -54,12 +55,15 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
     private TextView status;
     private Button play;
     private volatile boolean launching;
+    private volatile boolean pluginUpdating;
+    private PluginUpdateOverlay pluginUpdateOverlay;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = PreferenceManager.getDefaultSharedPreferences(this);
         setContentView(buildUi());
+        pluginUpdateOverlay = PluginUpdateOverlay.attach(this);
         publishPlayShortcut();
         if (savedInstanceState == null) takeQuickPlay(getIntent());
         if (savedInstanceState == null) requestBackgroundRunning();
@@ -968,11 +972,24 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
             sdcardPlugins();
             return;
         }
-        Toast.makeText(this, "Checking for plugin updates...", Toast.LENGTH_SHORT).show();
+        if (pluginUpdating) return;
+        pluginUpdating = true;
+        if (pluginUpdateOverlay != null) pluginUpdateOverlay.showProgress();
         new Thread(() -> {
-            String result = Tools.updateCustomPlugins(this);
-            final String message = result;
-            runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
+            String result = Tools.updateCustomPlugins(this, (completed, total, current) ->
+                    runOnUiThread(() -> {
+                        if (pluginUpdateOverlay != null) {
+                            pluginUpdateOverlay.update(completed, total, current);
+                        }
+                    }));
+            runOnUiThread(() -> {
+                if (pluginUpdateOverlay != null) {
+                    pluginUpdateOverlay.finish(result);
+                } else {
+                    Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+                }
+                pluginUpdating = false;
+            });
         }, "UpdateCustomPlugins").start();
     }
 

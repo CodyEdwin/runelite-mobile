@@ -32,6 +32,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AlertDialog;
 
 import com.codyedwin.runelitemobile.views.LoggerView;
+import com.codyedwin.runelitemobile.views.PluginUpdateOverlay;
 
 import com.codyedwin.runelitemobile.customcontrols.keyboard.AwtCharSender;
 import com.codyedwin.runelitemobile.customcontrols.keyboard.TouchCharInput;
@@ -1276,10 +1277,7 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
     private final Handler mStatsHandler = new Handler(Looper.getMainLooper());
     private int[] mTouchLockKey;
     private android.widget.TextView mBatteryView;
-    private LinearLayout mPluginUpdateOverlay;
-    private android.widget.TextView mPluginUpdateText;
-    private android.widget.ProgressBar mPluginUpdateBar;
-    private long mPluginUpdateDoneAt;
+    private PluginUpdateOverlay mPluginUpdateOverlay;
     private volatile boolean mPluginUpdating;
     private volatile boolean mTouchLocked;
     private boolean mSwallowTouchGesture;
@@ -1410,131 +1408,30 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
             content.addView(rsb, lp);
             applyCutoutInset(rsb, lp);
         }
-        setupPluginUpdateOverlay(content, density);
-    }
-
-    /** Small bottom-centre panel shown while Ctrl+Shift+U downloads plugin jars. */
-    private void setupPluginUpdateOverlay(ViewGroup content, float density) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (10 * density);
-        box.setPadding(pad, (int) (6 * density), pad, (int) (8 * density));
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xE6111118);
-        bg.setCornerRadius(10 * density);
-        bg.setStroke(Math.max(1, (int) density), 0x889B4DFF);
-        box.setBackground(bg);
-        box.setElevation(30f);
-        box.setVisibility(View.GONE);
-        box.setClickable(true);
-        box.setOnClickListener(v -> {
-            mPluginUpdateDoneAt = 0;
-            box.setVisibility(View.GONE);
-        });
-
-        mPluginUpdateText = new android.widget.TextView(this);
-        mPluginUpdateText.setText("Updating plugins…");
-        mPluginUpdateText.setTextColor(0xFFF3E9FF);
-        mPluginUpdateText.setTextSize(12);
-        mPluginUpdateText.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        mPluginUpdateText.setShadowLayer(2, 1, 1, 0xFF000000);
-        mPluginUpdateText.setMaxWidth((int) (260 * density));
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        textLp.bottomMargin = (int) (6 * density);
-        box.addView(mPluginUpdateText, textLp);
-
-        mPluginUpdateBar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        mPluginUpdateBar.setMax(100);
-        mPluginUpdateBar.setIndeterminate(true);
-        if (android.os.Build.VERSION.SDK_INT >= 21) {
-            mPluginUpdateBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFE8C15A));
-            mPluginUpdateBar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xFF9B4DFF));
-        }
-        box.addView(mPluginUpdateBar, new LinearLayout.LayoutParams(
-                (int) (220 * density), ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        mPluginUpdateOverlay = box;
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        lp.bottomMargin = (int) (56 * density);
-        content.addView(box, lp);
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            final int baseBottom = lp.bottomMargin;
-            box.setOnApplyWindowInsetsListener((v, insets) -> {
-                int bottom;
-                if (android.os.Build.VERSION.SDK_INT >= 30) {
-                    bottom = insets.getInsets(android.view.WindowInsets.Type.systemBars()).bottom;
-                } else {
-                    bottom = insets.getSystemWindowInsetBottom();
-                }
-                lp.bottomMargin = baseBottom + bottom;
-                v.setLayoutParams(lp);
-                return insets;
-            });
-            box.requestApplyInsets();
-        }
+        mPluginUpdateOverlay = PluginUpdateOverlay.attach(this);
     }
 
     private void startPluginUpdate() {
         if (mPluginUpdating) return;
         mPluginUpdating = true;
-        showPluginUpdateOverlay();
+        if (mPluginUpdateOverlay != null) mPluginUpdateOverlay.showProgress();
         new Thread(() -> {
             String result = Tools.updateCustomPlugins(this, this::onPluginUpdateProgress);
             runOnUiThread(() -> {
-                finishPluginUpdateOverlay(result);
+                if (mPluginUpdateOverlay != null) {
+                    mPluginUpdateOverlay.finish(result);
+                } else {
+                    Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+                }
                 mPluginUpdating = false;
             });
         }, "UpdateCustomPlugins").start();
     }
 
     private void onPluginUpdateProgress(int completed, int total, String current) {
-        runOnUiThread(() -> updatePluginUpdateOverlay(completed, total, current));
-    }
-
-    private void showPluginUpdateOverlay() {
-        if (mPluginUpdateOverlay == null) return;
-        mPluginUpdateDoneAt = Long.MAX_VALUE;
-        mPluginUpdateText.setText("Updating plugins…");
-        mPluginUpdateBar.setIndeterminate(true);
-        mPluginUpdateOverlay.setVisibility(View.VISIBLE);
-        mPluginUpdateOverlay.setAlpha(0f);
-        mPluginUpdateOverlay.animate().alpha(1f).setDuration(150).start();
-    }
-
-    private void updatePluginUpdateOverlay(int completed, int total, String current) {
-        if (mPluginUpdateOverlay == null || mPluginUpdateOverlay.getVisibility() != View.VISIBLE) return;
-        if (total <= 0) return;
-        int done = Math.max(0, Math.min(completed, total));
-        mPluginUpdateBar.setIndeterminate(false);
-        mPluginUpdateBar.setMax(total);
-        mPluginUpdateBar.setProgress(done);
-        if (current == null || current.isEmpty()) {
-            mPluginUpdateText.setText("Updating plugins… " + done + "/" + total);
-        } else {
-            mPluginUpdateText.setText("Updating " + current + "… "
-                    + Math.min(done + 1, total) + "/" + total);
-        }
-    }
-
-    private void finishPluginUpdateOverlay(String result) {
-        Toast.makeText(this, result, Toast.LENGTH_LONG).show();
-        if (mPluginUpdateOverlay == null) return;
-        mPluginUpdateBar.setIndeterminate(false);
-        mPluginUpdateBar.setProgress(mPluginUpdateBar.getMax());
-        mPluginUpdateText.setText(result);
-        mPluginUpdateDoneAt = System.currentTimeMillis() + 3000;
-        mPluginUpdateOverlay.postDelayed(() -> {
-            if (mPluginUpdateOverlay == null || System.currentTimeMillis() < mPluginUpdateDoneAt) return;
-            mPluginUpdateOverlay.animate().alpha(0f).setDuration(200).withEndAction(() -> {
-                if (mPluginUpdateOverlay != null) {
-                    mPluginUpdateOverlay.setVisibility(View.GONE);
-                    mPluginUpdateOverlay.setAlpha(1f);
-                }
-            }).start();
-        }, 3000);
+        runOnUiThread(() -> {
+            if (mPluginUpdateOverlay != null) mPluginUpdateOverlay.update(completed, total, current);
+        });
     }
 
     /**
