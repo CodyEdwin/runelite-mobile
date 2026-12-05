@@ -283,6 +283,8 @@ public final class Tools {
     }
 
     private static final String PREF_UPDATER_MANAGED = "runeliteUpdaterManaged";
+    private static final String PREF_PLUGIN_ETAG = "runelitePluginEtag:";
+    private static final String PREF_PLUGIN_LAST_MODIFIED = "runelitePluginLastModified:";
 
     /** Plugins that cannot work on Android (no OpenGL), never copied into RuneLite's folder. */
     public static boolean isKnownBrokenRuneLitePlugin(String name) {
@@ -980,17 +982,40 @@ public final class Tools {
                 if (progress != null) progress.onProgress(index, total, name);
                 try {
                     if (!prefs.getBoolean(runeLitePluginRemovedKey(name), false)) {
-                        byte[] data = download(CUSTOM_PLUGINS_URL + name);
                         File target = new File(dir, name);
+                        String etagKey = PREF_PLUGIN_ETAG + name;
+                        String modifiedKey = PREF_PLUGIN_LAST_MODIFIED + name;
+                        String etag = target.isFile() ? prefs.getString(etagKey, null) : null;
+                        String modified = target.isFile() ? prefs.getString(modifiedKey, null) : null;
+                        String url = CUSTOM_PLUGINS_URL + name;
+
+                        DownloadResult fetch = null;
+                        if (target.isFile() && (etag == null || etag.isEmpty())
+                                && (modified == null || modified.isEmpty())) {
+                            // First run with an existing jar: ask only for the headers.
+                            fetch = headIfUnchanged(url, target);
+                        }
+                        if (fetch == null) {
+                            fetch = downloadConditional(url, etag, modified);
+                        }
+
                         managed.add(name);
-                        if (target.isFile() && java.util.Arrays.equals(data, org.apache.commons.io.FileUtils.readFileToByteArray(target))) {
+                        if (fetch.notModified) {
+                            same++;
+                        } else if (target.isFile()
+                                && java.util.Arrays.equals(fetch.data, org.apache.commons.io.FileUtils.readFileToByteArray(target))) {
                             same++;
                         } else {
                             File part = new File(dir, "." + name + ".part");
-                            org.apache.commons.io.FileUtils.writeByteArrayToFile(part, data);
+                            org.apache.commons.io.FileUtils.writeByteArrayToFile(part, fetch.data);
                             if (!part.renameTo(target)) throw new java.io.IOException("rename failed");
                             updated++;
                         }
+
+                        prefs.edit()
+                                .putString(etagKey, fetch.etag == null ? "" : fetch.etag)
+                                .putString(modifiedKey, fetch.lastModified == null ? "" : fetch.lastModified)
+                                .apply();
                     }
                 } catch (Exception e) {
                     failed.append(' ').append(name);
@@ -1003,6 +1028,10 @@ public final class Tools {
                 if (release.contains(name)) continue;
                 managed.remove(name);
                 if (new File(dir, name).delete()) removed++;
+                prefs.edit()
+                        .remove(PREF_PLUGIN_ETAG + name)
+                        .remove(PREF_PLUGIN_LAST_MODIFIED + name)
+                        .apply();
             }
             prefs.edit().putStringSet(PREF_UPDATER_MANAGED, managed).apply();
             result = updated + " updated, " + same + " already current" + (removed > 0 ? ", " + removed + " removed" : "")
@@ -1013,6 +1042,69 @@ public final class Tools {
             result = "Plugin update failed: " + e.getMessage();
         }
         return result;
+    }
+
+    /** HEAD request: returns unchanged if the local jar already has the release's size. */
+    private static DownloadResult headIfUnchanged(String url, File local) {
+        if (!local.isFile()) return null;
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setInstanceFollowRedirects(true);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setRequestMethod("HEAD");
+            c.setRequestProperty("User-Agent", "RuneLite-Android-Launcher/" + APP_NAME);
+            int code = c.getResponseCode();
+            if (code != 200) return null;
+            int length = c.getContentLength();
+            if (length < 0 || local.length() != length) return null;
+            return new DownloadResult(null, c.getHeaderField("ETag"), c.getHeaderField("Last-Modified"), true);
+        } catch (Exception e) {
+            android.util.Log.w("RuneLitePlugins", "HEAD " + url + " failed", e);
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** Conditional GET; 304 means the local jar is already current. */
+    private static DownloadResult downloadConditional(String url, String etag, String lastModified) throws java.io.IOException {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        c.setInstanceFollowRedirects(true);
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(30000);
+        c.setRequestProperty("User-Agent", "RuneLite-Android-Launcher/" + APP_NAME);
+        if (etag != null && !etag.isEmpty()) c.setRequestProperty("If-None-Match", etag);
+        if (lastModified != null && !lastModified.isEmpty()) c.setRequestProperty("If-Modified-Since", lastModified);
+        try {
+            int code = c.getResponseCode();
+            if (code == java.net.HttpURLConnection.HTTP_NOT_MODIFIED) {
+                return new DownloadResult(null, etag, lastModified, true);
+            }
+            if (code != 200) throw new java.io.IOException("HTTP " + code);
+            byte[] data;
+            try (java.io.InputStream in = c.getInputStream()) {
+                data = org.apache.commons.io.IOUtils.toByteArray(in);
+            }
+            return new DownloadResult(data, c.getHeaderField("ETag"), c.getHeaderField("Last-Modified"), false);
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static final class DownloadResult {
+        private final byte[] data;
+        private final String etag;
+        private final String lastModified;
+        private final boolean notModified;
+
+        private DownloadResult(byte[] data, String etag, String lastModified, boolean notModified) {
+            this.data = data;
+            this.etag = etag;
+            this.lastModified = lastModified;
+            this.notModified = notModified;
+        }
     }
 
     /** Every jar on the custom-plugins release, so new plugins arrive without an APK update. */
