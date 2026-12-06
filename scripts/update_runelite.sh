@@ -9,7 +9,7 @@
 set -e
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 RLA="$(cd "${1:-$HERE/../runelite-automation}" && pwd)"
-PLUGINS="rsbuddy xplogger fullscreen currenthit mouseeffects mobilehd fpsmode musicplayer shiftdrop"
+PLUGINS="rsbuddy xplogger fullscreen currenthit mouseeffects mobilehd fpsmode musicplayer shiftdrop blowpipe"
 OUT="$HERE/runelite/src/main/assets/components/runelite"
 WORK="$(mktemp -d)"
 python3 - "$WORK" <<'PY'
