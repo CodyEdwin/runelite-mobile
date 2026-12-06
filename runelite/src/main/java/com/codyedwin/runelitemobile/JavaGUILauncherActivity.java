@@ -1138,14 +1138,21 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                         mCamDrag = true;
                         AWTInputBridge.sendMousePress(AWTInputEvent.BUTTON2_DOWN_MASK, true);
                     }
-                    if (mCamDrag || mItemDrag) sendLocalMousePosition(x, y);
+                    // While the hold-menu is open the finger slides over its rows, so keep
+                    // sending the position to move the highlight under the finger.
+                    if (mHeld || mCamDrag || mItemDrag) sendLocalMousePosition(x, y);
                     break;
                 case MotionEvent.ACTION_UP:
                     if (!mTracking) break;
                     mHandler.removeCallbacks(mHold);
                     if (mCamDrag) {
                         endTouchModeDrag(x, y);
-                    } else if (!mHeld) {
+                    } else if (mHeld) {
+                        // Long-press menu: release selects the row under the finger. Mobile Menus
+                        // intercepts this left click and runs the matching native menu row.
+                        sendLocalMousePosition(x, y);
+                        AWTInputBridge.sendMousePress(AWTInputEvent.BUTTON1_DOWN_MASK);
+                    } else {
                         sendLocalMousePosition(mDownX, mDownY);
                         AWTInputBridge.sendMousePress(AWTInputEvent.BUTTON1_DOWN_MASK);
                     }
@@ -1196,7 +1203,11 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                     if (mDragging) {
                         sendLocalMousePosition(x, y);
                         AWTInputBridge.sendMousePress(AWTInputEvent.BUTTON1_DOWN_MASK, false);
-                    } else if (!mLongPressed) {
+                    } else if (mLongPressed) {
+                        // Long-press menu: releasing the finger selects the menu row under it.
+                        sendLocalMousePosition(x, y);
+                        AWTInputBridge.sendMousePress(AWTInputEvent.BUTTON1_DOWN_MASK);
+                    } else {
                         // Click where the finger went down; small jitter must not move it.
                         sendLocalMousePosition(mDownX, mDownY);
                         AWTInputBridge.sendMousePress(AWTInputEvent.BUTTON1_DOWN_MASK);
