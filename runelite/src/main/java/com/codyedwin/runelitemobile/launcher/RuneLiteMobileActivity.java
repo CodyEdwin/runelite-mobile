@@ -364,6 +364,9 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
         Button scaleButton = (Button) action(renderScaleLabel(), null);
         scaleButton.setOnClickListener(v -> chooseRenderScale(scaleButton));
         add(graphics, scaleButton);
+        Button interfaceButton = (Button) action(interfaceScaleLabel(), null);
+        interfaceButton.setOnClickListener(v -> chooseInterfaceScale(interfaceButton));
+        add(graphics, interfaceButton);
         add(graphics, toggle("GPU mode (experimental)", LauncherPreferences.PREF_KEY_RUNELITE_GPU, false));
         add(graphics, toggle("Pad game from rounded screen corners", LauncherPreferences.PREF_KEY_RUNELITE_CORNER_PAD, false));
 
@@ -417,6 +420,8 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
         if (prefs.getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_TOUCH_MODE, false)) sb.append("  ·  Touch Mode");
         int scale = LauncherPreferences.renderScale(prefs);
         if (scale < 100) sb.append("  ·  ").append(scale).append('%');
+        int uiScale = LauncherPreferences.interfaceScale(prefs);
+        if (uiScale > 100) sb.append("  ·  UI ").append(uiScale).append('%');
         modeSummary.setText(sb);
     }
 
@@ -740,6 +745,11 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
         return "Render resolution: " + s + "%" + (s >= 100 ? " (full)" : " (higher FPS)");
     }
 
+    private String interfaceScaleLabel() {
+        int s = LauncherPreferences.interfaceScale(prefs);
+        return "Interface scale: " + s + "%" + (s == 100 ? " (native)" : " (inventory/HUD larger)");
+    }
+
     private static final String[] ACCENT_NAMES = {"Gold", "Ice blue", "Emerald", "Amethyst", "Ruby", "Silver", "Orange", "Cyan"};
     private static final int[] ACCENT_COLORS = {LauncherPreferences.DEFAULT_ACCENT, 0x7FB8FF, 0x4FD67A, 0xB57CFF, 0xFF5A5A, 0xD8D8E0, 0xFF9A3C, 0x3CE6E6};
 
@@ -894,6 +904,40 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
                     prefs.edit().putInt(LauncherPreferences.PREF_KEY_RUNELITE_RENDER_SCALE, 25 + bar.getProgress() * 5).apply();
                     button.setText(renderScaleLabel());
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void chooseInterfaceScale(Button button) {
+        int current = LauncherPreferences.interfaceScale(prefs);
+        TextView value = new TextView(this);
+        value.setGravity(Gravity.CENTER);
+        value.setTextSize(18);
+        value.setText(current + "%");
+        android.widget.SeekBar bar = new android.widget.SeekBar(this);
+        bar.setMax(10); // 100..200 in steps of 10
+        bar.setProgress((current - 100) / 10);
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar s, int p, boolean user) { value.setText((100 + p * 10) + "%"); }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar s) { }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar s) { }
+        });
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(16), dp(24), 0);
+        box.addView(value);
+        box.addView(bar);
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Interface scale")
+                .setMessage("Scales the whole game interface: inventory, prayer book, chat, orbs and HUD. "
+                        + "150% draws everything 1.5x larger. The 3D scene is upscaled by the same amount; "
+                        + "lower the render resolution as well for more FPS.")
+                .setView(box)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    prefs.edit().putInt(LauncherPreferences.PREF_KEY_RUNELITE_INTERFACE_SCALE, 100 + bar.getProgress() * 10).apply();
+                    button.setText(interfaceScaleLabel());
+                    updateModeSummary();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();

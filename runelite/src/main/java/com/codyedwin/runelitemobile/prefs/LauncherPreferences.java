@@ -30,6 +30,8 @@ public class LauncherPreferences {
     public static final String PREF_KEY_RUNELITE_GPU = "runeliteGpuMode";
     /** Render resolution in percent (100 = full; lower runs Stretched Mode for the session). */
     public static final String PREF_KEY_RUNELITE_RENDER_SCALE = "runeliteRenderScale";
+    /** Whole-interface scale in percent (100 = native, 150 = 1.5x inventory/prayer/HUD). */
+    public static final String PREF_KEY_RUNELITE_INTERFACE_SCALE = "runeliteInterfaceScale";
     /** In-game FPS / temperature overlay. */
     public static final String PREF_KEY_RUNELITE_STATS_OVERLAY = "runeliteStatsOverlay";
     /** OSRS-mobile style touch: tap click, drag camera, pinch zoom, hold for menu / hold+drag for items. */
@@ -102,6 +104,11 @@ public class LauncherPreferences {
 
     public static int renderScale(android.content.SharedPreferences p) {
         return p.getInt(PREF_KEY_RUNELITE_RENDER_SCALE, p.getBoolean(PREF_KEY_RUNELITE_PERFORMANCE, false) ? 65 : 100);
+    }
+
+    /** 100 = native; 150 draws the whole game interface 1.5x larger. */
+    public static int interfaceScale(android.content.SharedPreferences p) {
+        return Math.max(100, Math.min(200, p.getInt(PREF_KEY_RUNELITE_INTERFACE_SCALE, 100)));
     }
     /** Load the sideloaded plugins in /sdcard/RuneLite/plugins (default on). */
     public static final String PREF_KEY_RUNELITE_SIDELOADED = "runeliteLoadSideloadedPlugins";

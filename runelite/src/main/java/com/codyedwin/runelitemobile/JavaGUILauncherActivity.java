@@ -397,6 +397,11 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 args.add("-Djava.awt.headless=false");
                 // Read from disk: this activity runs in its own process (:gui_installer).
                 int renderScale = LauncherPreferences.renderScale(androidx.preference.PreferenceManager.getDefaultSharedPreferences(this));
+                int interfaceScale = LauncherPreferences.interfaceScale(androidx.preference.PreferenceManager.getDefaultSharedPreferences(this));
+                // Interface scale maps to a smaller render resolution that is stretched back up.
+                if (interfaceScale > 100) {
+                    renderScale = Math.min(renderScale, (int) Math.round(10000.0 / interfaceScale));
+                }
                 if (renderScale < 100) {
                     args.add("-Drunelite.android.performanceMode=true");
                     args.add("-Drunelite.android.renderScale=" + renderScale);
