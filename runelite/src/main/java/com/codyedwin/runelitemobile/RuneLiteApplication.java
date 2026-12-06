@@ -58,6 +58,7 @@ public class RuneLiteApplication extends Application {
 		
 		try {
 			super.onCreate();
+			com.codyedwin.runelitemobile.utils.NotificationUtils.init(this);
 			if(Tools.checkStorageRoot(this)){
 				// Implicitly initializes early constants and storage constants.
 				// Required to run the main activity properly.

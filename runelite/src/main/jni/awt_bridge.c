@@ -26,6 +26,7 @@ jmethodID method_OpenLink;
 jmethodID method_OpenPath;
 jmethodID method_QuerySystemClipboard;
 jmethodID method_PutClipboardData;
+jmethodID method_SendNotification;
 
 jclass class_Frame;
 jclass class_Rectangle;
@@ -50,6 +51,7 @@ jint JNI_OnLoad(JavaVM* vm, void* reserved) {
         method_OpenPath= (*env)->GetStaticMethodID(env, class_AwtHost, "openLink", "(Ljava/lang/String;)V");
         method_QuerySystemClipboard = (*env)->GetStaticMethodID(env, class_AwtHost, "querySystemClipboard", "()V");
         method_PutClipboardData = (*env)->GetStaticMethodID(env, class_AwtHost, "putClipboardData", "(Ljava/lang/String;Ljava/lang/String;)V");
+        method_SendNotification = (*env)->GetStaticMethodID(env, class_AwtHost, "sendNotification", "(Ljava/lang/String;Ljava/lang/String;)V");
     } else if (dalvikJavaVMPtr != vm) {
         runtimeJavaVMPtr = vm;
     }
@@ -293,6 +295,23 @@ JNIEXPORT jint JNICALL Java_com_codyedwin_runelitemobile_utils_JREUtils_renderAW
 JNIEXPORT jint JNICALL Java_com_codyedwin_runelitemobile_utils_JREUtils_setThreadAffinity(JNIEnv* env, jclass clazz, jint tid, jlong mask) {
     unsigned long set = (unsigned long) mask; /* kernel cpumask: bit i = cpu i */
     return (jint) syscall(__NR_sched_setaffinity, (pid_t) tid, sizeof(set), &set);
+}
+
+JNIEXPORT void JNICALL Java_com_codyedwin_runelitemobile_shim_AndroidNotifications_nSend(JNIEnv *env, jclass clazz, jstring title, jstring text) {
+    JNIEnv *dalvikEnv;char detachable = 0;
+    if(dalvikJavaVMPtr == NULL) return;
+    if((*dalvikJavaVMPtr)->GetEnv(dalvikJavaVMPtr, (void **) &dalvikEnv, JNI_VERSION_1_6) == JNI_EDETACHED) {
+        (*dalvikJavaVMPtr)->AttachCurrentThread(dalvikJavaVMPtr, &dalvikEnv, NULL);
+        detachable = 1;
+    }
+    const char* titleChars = (*env)->GetStringUTFChars(env, title, NULL);
+    const char* textChars = (*env)->GetStringUTFChars(env, text, NULL);
+    (*dalvikEnv)->CallStaticVoidMethod(dalvikEnv, class_AwtHost, method_SendNotification,
+                                       (*dalvikEnv)->NewStringUTF(dalvikEnv, titleChars),
+                                       (*dalvikEnv)->NewStringUTF(dalvikEnv, textChars));
+    (*env)->ReleaseStringUTFChars(env, title, titleChars);
+    (*env)->ReleaseStringUTFChars(env, text, textChars);
+    if(detachable) (*dalvikJavaVMPtr)->DetachCurrentThread(dalvikJavaVMPtr);
 }
 
 JNIEXPORT void JNICALL Java_net_java_openjdk_cacio_ctc_CTCClipboard_nQuerySystemClipboard(JNIEnv *env, jclass clazz) {

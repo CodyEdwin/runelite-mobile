@@ -48,6 +48,7 @@ public final class AndroidRuneLite {
         net.runelite.client.rs.auth.AndroidSessionKeyMigration.migrate(new java.io.File(System.getProperty("user.home")));
         args = JagexSessionMemory.addSavedCharacter(args);
         LaunchConfirm.start();
+        AndroidNotifications.install();
         Method main = Class.forName("net.runelite.client.RuneLite").getMethod("main", String[].class);
         try {
             main.invoke(null, (Object) args);

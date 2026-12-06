@@ -967,7 +967,7 @@ public final class Tools {
             File dir = getSdcardPluginDir();
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
-            java.util.List<String> release = releasePluginNames();
+            java.util.Map<String, String> release = releasePluginDigests();
             if (release.isEmpty()) {
                 if (progress != null) progress.onProgress(0, 0, null);
                 return "Plugin update failed: couldn't read the plugin list";
@@ -978,7 +978,9 @@ public final class Tools {
             java.util.Set<String> managed = new java.util.HashSet<>(prefs.getStringSet(PREF_UPDATER_MANAGED, java.util.Collections.emptySet()));
             int updated = 0, same = 0, removed = 0;
             StringBuilder failed = new StringBuilder();
-            for (String name : release) {
+            for (java.util.Map.Entry<String, String> entry : release.entrySet()) {
+                String name = entry.getKey();
+                String expectedSha256 = entry.getValue();
                 if (progress != null) progress.onProgress(index, total, name);
                 try {
                     if (!prefs.getBoolean(runeLitePluginRemovedKey(name), false)) {
@@ -989,15 +991,28 @@ public final class Tools {
                         String modified = target.isFile() ? prefs.getString(modifiedKey, null) : null;
                         String url = CUSTOM_PLUGINS_URL + name;
 
-                        DownloadResult fetch = null;
-                        if (target.isFile() && (etag == null || etag.isEmpty())
-                                && (modified == null || modified.isEmpty())) {
-                            // First run with an existing jar: ask only for the headers.
-                            fetch = headIfUnchanged(url, target);
+                        // GitHub redirects release assets to signed URLs whose ETag changes on every
+                        // request, so If-None-Match never matches. Compare the local file against
+                        // the SHA-256 in plugins.txt instead; only download what actually changed.
+                        if (target.isFile() && expectedSha256 != null
+                                && expectedSha256.equalsIgnoreCase(fileSha256(target))) {
+                            same++;
+                            index++;
+                            if (progress != null) progress.onProgress(index, total, null);
+                            continue;
                         }
-                        if (fetch == null) {
-                            fetch = downloadConditional(url, etag, modified);
+                        if (target.isFile() && expectedSha256 == null) {
+                            // Old name-only index: at least skip when the size already matches.
+                            long remoteLength = headContentLength(url);
+                            if (remoteLength >= 0 && remoteLength == target.length()) {
+                                same++;
+                                index++;
+                                if (progress != null) progress.onProgress(index, total, null);
+                                continue;
+                            }
                         }
+
+                        DownloadResult fetch = downloadConditional(url, etag, modified);
 
                         managed.add(name);
                         if (fetch.notModified) {
@@ -1025,7 +1040,7 @@ public final class Tools {
                 if (progress != null) progress.onProgress(index, total, null);
             }
             for (String name : new java.util.ArrayList<>(managed)) {
-                if (release.contains(name)) continue;
+                if (release.containsKey(name)) continue;
                 managed.remove(name);
                 if (new File(dir, name).delete()) removed++;
                 prefs.edit()
@@ -1044,9 +1059,8 @@ public final class Tools {
         return result;
     }
 
-    /** HEAD request: returns unchanged if the local jar already has the release's size. */
-    private static DownloadResult headIfUnchanged(String url, File local) {
-        if (!local.isFile()) return null;
+    /** HEAD request returning the release asset's content length, or -1 if unknown. */
+    private static long headContentLength(String url) {
         java.net.HttpURLConnection c = null;
         try {
             c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
@@ -1055,16 +1069,37 @@ public final class Tools {
             c.setReadTimeout(30000);
             c.setRequestMethod("HEAD");
             c.setRequestProperty("User-Agent", "RuneLite-Android-Launcher/" + APP_NAME);
+            c.setRequestProperty("Cache-Control", "no-cache");
+            c.setRequestProperty("Pragma", "no-cache");
             int code = c.getResponseCode();
-            if (code != 200) return null;
-            int length = c.getContentLength();
-            if (length < 0 || local.length() != length) return null;
-            return new DownloadResult(null, c.getHeaderField("ETag"), c.getHeaderField("Last-Modified"), true);
+            if (code != 200) return -1;
+            return c.getContentLength();
         } catch (Exception e) {
             android.util.Log.w("RuneLitePlugins", "HEAD " + url + " failed", e);
-            return null;
+            return -1;
         } finally {
             if (c != null) c.disconnect();
+        }
+    }
+
+    /** SHA-256 of a local jar, or null if it could not be read. */
+    private static String fileSha256(File file) {
+        try (java.io.InputStream in = new java.io.FileInputStream(file)) {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[16384];
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+                digest.update(buffer, 0, read);
+            }
+            StringBuilder hex = new StringBuilder(64);
+            for (byte b : digest.digest()) {
+                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+                hex.append(Character.forDigit(b & 0xF, 16));
+            }
+            return hex.toString();
+        } catch (Exception e) {
+            android.util.Log.w("RuneLitePlugins", "Couldn't hash " + file, e);
+            return null;
         }
     }
 
@@ -1075,6 +1110,8 @@ public final class Tools {
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
         c.setRequestProperty("User-Agent", "RuneLite-Android-Launcher/" + APP_NAME);
+        c.setRequestProperty("Cache-Control", "no-cache");
+        c.setRequestProperty("Pragma", "no-cache");
         if (etag != null && !etag.isEmpty()) c.setRequestProperty("If-None-Match", etag);
         if (lastModified != null && !lastModified.isEmpty()) c.setRequestProperty("If-Modified-Since", lastModified);
         try {
@@ -1107,15 +1144,27 @@ public final class Tools {
         }
     }
 
-    /** Every jar on the custom-plugins release, so new plugins arrive without an APK update. */
-    private static java.util.List<String> releasePluginNames() {
-        java.util.List<String> names = new java.util.ArrayList<>();
+    /**
+     * Every jar on the custom-plugins release with its expected SHA-256 (null when the index has
+     * no hash), so new plugins arrive without an APK update and unchanged jars are skipped.
+     */
+    private static java.util.Map<String, String> releasePluginDigests() {
+        java.util.Map<String, String> plugins = new java.util.LinkedHashMap<>();
         try {
-            String index = new String(download(CUSTOM_PLUGINS_URL + "plugins.txt"), java.nio.charset.StandardCharsets.UTF_8);
-            for (String line : index.split("\\s+")) {
-                if (line.endsWith(".jar") && line.indexOf('/') < 0) names.add(line);
+            String index = new String(download(CUSTOM_PLUGINS_URL + "plugins.txt?t=" + System.currentTimeMillis()), java.nio.charset.StandardCharsets.UTF_8);
+            for (String line : index.split("\\R")) {
+                String[] tokens = line.trim().split("\\s+");
+                String sha256 = null;
+                String name = null;
+                if (tokens.length >= 2 && tokens[0].matches("[0-9a-fA-F]{64}") && tokens[1].endsWith(".jar")) {
+                    sha256 = tokens[0];
+                    name = tokens[1];
+                } else if (tokens.length >= 1 && tokens[0].endsWith(".jar")) {
+                    name = tokens[0];
+                }
+                if (name != null && name.indexOf('/') < 0) plugins.put(name, sha256);
             }
-            if (!names.isEmpty()) return names;
+            if (!plugins.isEmpty()) return plugins;
         } catch (Exception e) {
             android.util.Log.w("RuneLitePlugins", "plugins.txt missing, trying the GitHub API", e);
         }
@@ -1123,13 +1172,19 @@ public final class Tools {
             String json = new String(download(CUSTOM_PLUGINS_API), java.nio.charset.StandardCharsets.UTF_8);
             org.json.JSONArray assets = new org.json.JSONObject(json).getJSONArray("assets");
             for (int i = 0; i < assets.length(); i++) {
-                String name = assets.getJSONObject(i).getString("name");
-                if (name.endsWith(".jar") && name.indexOf('/') < 0) names.add(name);
+                org.json.JSONObject asset = assets.getJSONObject(i);
+                String name = asset.getString("name");
+                if (name.endsWith(".jar") && name.indexOf('/') < 0) {
+                    String digest = asset.optString("digest", "");
+                    if (digest.startsWith("sha256:")) digest = digest.substring("sha256:".length());
+                    else digest = null;
+                    plugins.put(name, digest == null || digest.isEmpty() ? null : digest);
+                }
             }
         } catch (Exception e) {
             android.util.Log.w("RuneLitePlugins", "Release listing failed", e);
         }
-        return names;
+        return plugins;
     }
 
     private static byte[] download(String url) throws java.io.IOException {
@@ -1137,6 +1192,9 @@ public final class Tools {
         c.setInstanceFollowRedirects(true);
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
+        c.setRequestProperty("User-Agent", "RuneLite-Android-Launcher/" + APP_NAME);
+        c.setRequestProperty("Cache-Control", "no-cache");
+        c.setRequestProperty("Pragma", "no-cache");
         try {
             if (c.getResponseCode() != 200) throw new java.io.IOException("HTTP " + c.getResponseCode());
             try (java.io.InputStream in = c.getInputStream()) {

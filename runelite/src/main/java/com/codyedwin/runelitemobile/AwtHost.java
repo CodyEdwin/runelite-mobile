@@ -78,4 +78,10 @@ public final class AwtHost {
             if (clipData != null && GLOBAL_CLIPBOARD != null) GLOBAL_CLIPBOARD.setPrimaryClip(clipData);
         });
     }
+
+    /** Native bridge for in-game notifications posted from the RuneLite JVM (AndroidNotifications). */
+    @Keep
+    public static void sendNotification(String title, String text) {
+        com.codyedwin.runelitemobile.utils.NotificationUtils.sendGameNotification(title, text);
+    }
 }

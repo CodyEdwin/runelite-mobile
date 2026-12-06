@@ -12,7 +12,7 @@ if ! gh release view "$TAG" >/dev/null 2>&1; then
         --notes "Plugin jars for RuneLite Mobile."
 fi
 INDEX=$(mktemp -d)/plugins.txt
-(cd "$DIR" && ls *.jar) > "$INDEX"
+(cd "$DIR" && sha256sum *.jar) > "$INDEX"
 gh release upload "$TAG" "$DIR"/*.jar "$INDEX" --clobber
 gh release edit "$TAG" --notes "Plugin jars built against official RuneLite $VERSION. Ctrl+Shift+U in game (or Update in the launcher) downloads them into /sdcard/RuneLite/plugins."
 echo "Published $(ls "$DIR"/*.jar | wc -l) jar(s) to $TAG ($VERSION)"
