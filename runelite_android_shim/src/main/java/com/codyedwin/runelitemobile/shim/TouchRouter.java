@@ -29,6 +29,8 @@ final class TouchRouter extends java.awt.EventQueue {
     private int lastY;
     private int scrollAcc;
     private javax.swing.JViewport viewport;
+    private int camRawX, camRawY, camScaledX, camScaledY;
+    private double camScale = 1;
 
     private TouchRouter() {
     }
@@ -73,7 +75,7 @@ final class TouchRouter extends java.awt.EventQueue {
         if (id == MouseEvent.MOUSE_PRESSED && e.getButton() == MouseEvent.BUTTON2) {
             if (Boolean.getBoolean("runelite.android.mousePress")) {
                 // A real middle button always moves the camera, even over an interface.
-                mode = Mode.CAMERA;
+                beginCamera(e);
                 return e;
             }
             Client client = client();
@@ -87,7 +89,7 @@ final class TouchRouter extends java.awt.EventQueue {
                 return null;
             }
             if (canvas == null || !isCanvasEvent(e, canvas)) {
-                mode = Mode.CAMERA;
+                beginCamera(e);
                 return e;
             }
             startSnapshots();
@@ -100,7 +102,7 @@ final class TouchRouter extends java.awt.EventQueue {
                 return null;
             }
             if (!contains(sUi, x, y)) {
-                mode = Mode.CAMERA;
+                beginCamera(e);
                 return e;
             }
             mode = Mode.LEFT;
@@ -141,7 +143,16 @@ final class TouchRouter extends java.awt.EventQueue {
                 if (id == MouseEvent.MOUSE_RELEASED) mode = Mode.NONE;
                 return left(e);
             case CAMERA:
-                if (id == MouseEvent.MOUSE_RELEASED && e.getButton() == MouseEvent.BUTTON2) mode = Mode.NONE;
+                if (id == MouseEvent.MOUSE_RELEASED && e.getButton() == MouseEvent.BUTTON2)
+                {
+                    MouseEvent out = compensateCamera(e);
+                    mode = Mode.NONE;
+                    return out;
+                }
+                if (id == MouseEvent.MOUSE_DRAGGED || id == MouseEvent.MOUSE_MOVED)
+                {
+                    return compensateCamera(e);
+                }
                 return e;
             default:
                 return e;
@@ -197,6 +208,38 @@ final class TouchRouter extends java.awt.EventQueue {
         port.setViewPosition(position);
         port.repaint();
         return true;
+    }
+
+    private void beginCamera(MouseEvent e) {
+        mode = Mode.CAMERA;
+        camRawX = camScaledX = e.getX();
+        camRawY = camScaledY = e.getY();
+        camScale = stretchFactor();
+    }
+
+    /**
+     * Stretched Mode divides every mouse coordinate by the stretch ratio, so camera drag deltas
+     * arrive slower and with rounding jitter. Accumulate the deltas pre-multiplied by that ratio
+     * so the game sees the same movement the finger made.
+     */
+    private MouseEvent compensateCamera(MouseEvent e) {
+        if (camScale <= 1.01) return e;
+        camScaledX += Math.round((e.getX() - camRawX) * (float) camScale);
+        camScaledY += Math.round((e.getY() - camRawY) * (float) camScale);
+        camRawX = e.getX();
+        camRawY = e.getY();
+        return new MouseEvent(e.getComponent(), e.getID(), e.getWhen(), e.getModifiersEx(),
+                camScaledX, camScaledY, e.getClickCount(), e.isPopupTrigger(), e.getButton());
+    }
+
+    private static double stretchFactor() {
+        Client client = client();
+        if (client == null || !client.isStretchedEnabled()) return 1;
+        java.awt.Dimension stretched = client.getStretchedDimensions();
+        java.awt.Dimension real = client.getRealDimensions();
+        if (stretched == null || real == null || stretched.width <= 0 || real.width <= 0) return 1;
+        double factor = stretched.width / (double) real.width;
+        return factor > 1.01 ? factor : 1;
     }
 
     private static MouseEvent left(MouseEvent e) {
