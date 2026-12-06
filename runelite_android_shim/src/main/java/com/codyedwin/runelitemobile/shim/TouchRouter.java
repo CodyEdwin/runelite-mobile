@@ -44,6 +44,12 @@ final class TouchRouter extends java.awt.EventQueue {
 
     @Override
     protected void dispatchEvent(AWTEvent event) {
+        if (event instanceof MouseWheelEvent) {
+            MouseWheelEvent wheel = (MouseWheelEvent) event;
+            if (scrollViewportAt(wheel)) {
+                return;
+            }
+        }
         if (event instanceof MouseEvent && !(event instanceof MouseWheelEvent)) {
             MouseEvent e = (MouseEvent) event;
             boolean hover = Boolean.getBoolean("runelite.android.mouseHover");
@@ -170,6 +176,27 @@ final class TouchRouter extends java.awt.EventQueue {
             }
         }
         return null;
+    }
+
+    /**
+     * Mouse wheel over a Swing panel (plugin list/config, sidebar tab strip, ...) scrolls the
+     * viewport under the pointer. AWT/Cacio only delivers the wheel to the window, so without
+     * this the panel ignored the wheel. Returns true when the event was consumed.
+     */
+    private static boolean scrollViewportAt(MouseWheelEvent e) {
+        javax.swing.JViewport port = swingViewportAt(e);
+        if (port == null) return false;
+        Component view = port.getView();
+        if (view == null) return false;
+        int max = view.getHeight() - port.getExtentSize().height;
+        if (max <= 0) return false;
+        java.awt.Point position = port.getViewPosition();
+        int step = Math.max(24, Math.min(96, e.getScrollAmount() * 18));
+        int delta = e.getWheelRotation() * step;
+        position.y = Math.max(0, Math.min(max, position.y + delta));
+        port.setViewPosition(position);
+        port.repaint();
+        return true;
     }
 
     private static MouseEvent left(MouseEvent e) {
