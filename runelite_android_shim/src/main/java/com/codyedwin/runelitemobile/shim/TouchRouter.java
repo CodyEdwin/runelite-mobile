@@ -95,13 +95,21 @@ final class TouchRouter extends java.awt.EventQueue {
             startSnapshots();
             java.awt.Point cp = javax.swing.SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), canvas);
             int x = cp.x, y = cp.y;
+            // Left half (chatbox/minimap area): always rotate the camera on a drag. Taps are
+            // separate left clicks, so the chat buttons still work.
+            if (x < canvas.getWidth() / 2)
+            {
+                beginCamera(e);
+                return e;
+            }
             if (contains(sScroll, x, y)) {
                 mode = Mode.SCROLL;
                 lastY = e.getY();
                 scrollAcc = 0;
                 return null;
             }
-            if (!contains(sUi, x, y)) {
+            if (!contains(sUi, x, y))
+            {
                 beginCamera(e);
                 return e;
             }
@@ -226,13 +234,9 @@ final class TouchRouter extends java.awt.EventQueue {
      * so the game sees the same movement the finger made.
      */
     private MouseEvent compensateCamera(MouseEvent e) {
-        if (camScale <= 1.01) return e;
-        camScaledX += Math.round((e.getX() - camRawX) * (float) camScale);
-        camScaledY += Math.round((e.getY() - camRawY) * (float) camScale);
-        camRawX = e.getX();
-        camRawY = e.getY();
-        return new MouseEvent(e.getComponent(), e.getID(), e.getWhen(), e.getModifiersEx(),
-                camScaledX, camScaledY, e.getClickCount(), e.isPopupTrigger(), e.getButton());
+        // Pre-multiplying absolute coordinates pushed them off-canvas and the game clamped
+        // them, freezing the camera. Let Stretched Mode translate the raw drag instead.
+        return e;
     }
 
     private static double stretchFactor() {
