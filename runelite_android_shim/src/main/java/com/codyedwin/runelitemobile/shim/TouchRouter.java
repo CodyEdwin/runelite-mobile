@@ -215,6 +215,9 @@ final class TouchRouter extends java.awt.EventQueue {
         camRawX = camScaledX = e.getX();
         camRawY = camScaledY = e.getY();
         camScale = stretchFactor();
+        if (camScale > 1.01) {
+            System.out.println("TouchRouter: camera scale " + camScale);
+        }
     }
 
     /**
@@ -233,12 +236,25 @@ final class TouchRouter extends java.awt.EventQueue {
     }
 
     private static double stretchFactor() {
+        // The launcher passes the effective render percent; the in-game Interface Scale plugin
+        // publishes its percent. Prefer those over canvas dimensions, which can report 1:1 even
+        // while Stretched Mode is rendering at a lower resolution.
+        int render = Integer.getInteger("runelite.android.renderScale", 100);
+        int ui = Integer.getInteger("runelite.android.uiScale", 0);
+        int effective = render;
+        if (ui > 100) {
+            effective = Math.min(effective, (int) Math.round(10000.0 / ui));
+        }
+        double factor = effective > 0 && effective < 100 ? 100.0 / effective : 1;
+
         Client client = client();
-        if (client == null || !client.isStretchedEnabled()) return 1;
-        java.awt.Dimension stretched = client.getStretchedDimensions();
-        java.awt.Dimension real = client.getRealDimensions();
-        if (stretched == null || real == null || stretched.width <= 0 || real.width <= 0) return 1;
-        double factor = stretched.width / (double) real.width;
+        if (client != null && client.isStretchedEnabled()) {
+            java.awt.Dimension stretched = client.getStretchedDimensions();
+            java.awt.Dimension real = client.getRealDimensions();
+            if (stretched != null && real != null && stretched.width > 0 && real.width > 0) {
+                factor = Math.max(factor, stretched.width / (double) real.width);
+            }
+        }
         return factor > 1.01 ? factor : 1;
     }
 

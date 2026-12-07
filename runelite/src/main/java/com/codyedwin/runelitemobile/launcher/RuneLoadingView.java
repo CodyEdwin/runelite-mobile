@@ -54,10 +54,107 @@ public class RuneLoadingView extends View {
     private float shownProgress;
     private int lastW, lastH;
 
+    private static final int P_GEM = 0;
+    private static final int P_CRAB = 1;
+    private static final int P_DART = 2;
+    private static final int P_CAPE = 3;
+    private static final int[] GEM_COLORS = {0xFF6FA8FF, 0xFF6FE3A0, 0xFFFF7A9A, 0xFFC9A6FF, 0xFFFFD23F};
+
+    private final java.util.ArrayList<Particle> particles = new java.util.ArrayList<>();
+    private final java.util.Random rng = new java.util.Random();
+    private final Paint flame = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint particlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private long nextSpawnAt;
+    private long lastFrameAt;
+
+    private final class Particle {
+        float x, y, vx, vy, size, rot, spin, life, max;
+        int type, color;
+
+        boolean update(float dt) {
+            x += vx * dt;
+            y += vy * dt;
+            vy -= 6 * dt;
+            rot += spin * dt;
+            life += dt;
+            return life < max;
+        }
+
+        void draw(Canvas c, Paint p) {
+            float progress = Math.min(1f, life / max);
+            int alpha = Math.round(255 * (1f - progress));
+            if (alpha <= 0) return;
+            c.save();
+            c.translate(x, y);
+            c.rotate((float) Math.toDegrees(rot));
+            p.setAlpha(alpha);
+            float s = size;
+            switch (type) {
+                case P_GEM: {
+                    android.graphics.Path gem = new android.graphics.Path();
+                    gem.moveTo(0, -s);
+                    gem.lineTo(s * 0.75f, 0);
+                    gem.lineTo(0, s);
+                    gem.lineTo(-s * 0.75f, 0);
+                    gem.close();
+                    p.setColor(color);
+                    c.drawPath(gem, p);
+                    p.setColor(0xFFFFFFFF);
+                    c.drawCircle(-s / 4, -s / 2, Math.max(1.5f, s / 5), p);
+                    break;
+                }
+                case P_CRAB: {
+                    p.setColor(0xFFFF5A4A);
+                    c.drawOval(-s / 2, -s / 3, s / 2, s / 3, p);
+                    c.drawOval(-s, -s / 4, -s / 2, s / 4, p);
+                    c.drawOval(s / 2, -s / 4, s, s / 4, p);
+                    p.setColor(0xFFFFFFFF);
+                    c.drawOval(-s / 4, -s / 3, 0, 0, p);
+                    c.drawOval(s / 8, -s / 3, s / 3, 0, p);
+                    p.setColor(0xFF000000);
+                    c.drawCircle(-s / 8, -s / 4, 1.5f, p);
+                    c.drawCircle(s / 4, -s / 4, 1.5f, p);
+                    break;
+                }
+                case P_DART: {
+                    p.setColor(0xFFD8D8E0);
+                    c.drawRect(-s, -1.5f, s, 1.5f, p);
+                    p.setColor(0xFFB57CFF);
+                    android.graphics.Path tip = new android.graphics.Path();
+                    tip.moveTo(s, -s / 3);
+                    tip.lineTo(s + s / 2, 0);
+                    tip.lineTo(s, s / 3);
+                    tip.close();
+                    c.drawPath(tip, p);
+                    p.setColor(0xFFFF8A70);
+                    c.drawRect(-s - s / 3, -s / 3, -s, s / 3, p);
+                    break;
+                }
+                default: {
+                    p.setColor(0xFFFF5A2A);
+                    android.graphics.Path cape = new android.graphics.Path();
+                    cape.moveTo(-s / 2, -s / 2);
+                    cape.lineTo(s / 2, -s / 2);
+                    cape.lineTo(s / 3, s / 2);
+                    cape.lineTo(0, s / 3);
+                    cape.lineTo(-s / 3, s / 2);
+                    cape.close();
+                    c.drawPath(cape, p);
+                    p.setColor(0xFFFFD23F);
+                    p.setStyle(Paint.Style.STROKE);
+                    c.drawPath(cape, p);
+                    p.setStyle(Paint.Style.FILL);
+                    break;
+                }
+            }
+            c.restore();
+        }
+    }
+
     public RuneLoadingView(Context ctx) {
         super(ctx);
         density = ctx.getResources().getDisplayMetrics().density;
-        logo = ContextCompat.getDrawable(ctx, R.drawable.runelite_mobile_logo);
+        logo = ContextCompat.getDrawable(ctx, R.drawable.runelite_splash_violet);
         ring.setStyle(Paint.Style.STROKE);
         ring.setStrokeCap(Paint.Cap.ROUND);
         ring2.setStyle(Paint.Style.STROKE);
@@ -145,46 +242,70 @@ public class RuneLoadingView extends View {
                 Color.TRANSPARENT, Shader.TileMode.CLAMP));
         c.drawCircle(cx, cy, gr, glow);
 
-        // Rotating rune ring: gold/purple sweep arcs + rune glyphs.
-        float rr = base * 1.32f;
-        oval.set(cx - rr, cy - rr, cx + rr, cy + rr);
-        ring.setStrokeWidth(3.5f * density);
-        ring.setShader(new SweepGradient(cx, cy, new int[]{0xFFE8C15A, 0xFF9B4DFF, 0xFFE8C15A, 0xFF9B4DFF, 0xFFE8C15A}, null));
-        c.save();
-        c.rotate(t * 50f, cx, cy);
-        for (int i = 0; i < 4; i++) c.drawArc(oval, i * 90f + 8f, 74f, false, ring);
-        rune.setTextSize(base * 0.24f);
-        float rt = rr + base * 0.2f;
-        for (int i = 0; i < RUNES.length; i++) {
-            double a = Math.toRadians(i * 360.0 / RUNES.length);
-            float x = cx + (float) Math.cos(a) * rt, y = cy + (float) Math.sin(a) * rt;
-            rune.setAlpha((int) (140 + 115 * (0.5f + 0.5f * Math.sin(t * 3f + i))));
-            c.drawText(RUNES[i], x, y + rune.getTextSize() * 0.35f, rune);
-        }
-        c.restore();
-        float rr2 = base * 1.12f;
-        oval.set(cx - rr2, cy - rr2, cx + rr2, cy + rr2);
-        ring2.setStrokeWidth(1.5f * density);
-        ring2.setColor(0xAA9B4DFF);
-        c.save();
-        c.rotate(-t * 80f, cx, cy);
-        for (int i = 0; i < 6; i++) c.drawArc(oval, i * 60f, 34f, false, ring2);
-        c.restore();
-
         // Logo with a gentle scale pulse.
+        float s = base * (1.42f + 0.05f * pulse);
         if (logo != null) {
-            float s = base * (1.12f + 0.07f * pulse);
             logo.setBounds((int) (cx - s), (int) (cy - s), (int) (cx + s), (int) (cy + s));
-            clip.reset();
-            clip.addCircle(cx, cy, s * 0.97f, android.graphics.Path.Direction.CW);
-            c.save();
-            c.clipPath(clip);
             logo.draw(c);
-            c.restore();
+        }
+
+        // Violet flame tongues over the logo's flame side.
+        float fx0 = cx - s * 0.02f, fx1 = cx + s * 0.98f;
+        float fy = cy + s * 0.86f;
+        for (int i = 0; i < 9; i++) {
+            float phase = t * 2.4f + i * 0.9f;
+            float x = fx0 + (fx1 - fx0) * (i + 0.5f) / 9f;
+            float height = s * (0.45f + 0.22f * (float) Math.sin(phase)) + (i % 3) * s * 0.04f;
+            android.graphics.Path p = new android.graphics.Path();
+            p.moveTo(x, fy);
+            p.cubicTo(x - s * 0.08f, fy - height * 0.4f,
+                    x + (float) Math.sin(phase) * s * 0.08f, fy - height * 0.8f,
+                    x + (float) Math.sin(phase * 0.7f) * s * 0.05f, fy - height);
+            p.cubicTo(x + s * 0.08f, fy - height * 0.5f,
+                    x + s * 0.05f, fy - height * 0.2f, x, fy);
+            p.close();
+            flame.setShader(new LinearGradient(x, fy, x, fy - height, 0xCCD8A0FF, 0x005C18BE,
+                    Shader.TileMode.CLAMP));
+            c.drawPath(p, flame);
+        }
+        for (int i = 0; i < 14; i++) {
+            float phase = t * 1.7f + i * 0.77f;
+            float life = phase % 1f;
+            float x = fx0 + (i * 37) % (int) Math.max(1, (fx1 - fx0)) + (float) Math.sin(phase) * 5 * density;
+            float y = fy - life * s * 0.75f;
+            flame.setShader(null);
+            flame.setColor(Color.argb((int) (150 * (1f - life)), 200, 140, 255));
+            c.drawCircle(x, y, (1.5f + (i % 3)) * density, flame);
+        }
+
+        // Items thrown out of the flames.
+        long now = SystemClock.uptimeMillis();
+        float dt = lastFrameAt == 0 ? 0.033f : Math.min(0.05f, (now - lastFrameAt) / 1000f);
+        lastFrameAt = now;
+        if (now >= nextSpawnAt && particles.size() < 24) {
+            nextSpawnAt = now + 110 + rng.nextInt(120);
+            Particle p = new Particle();
+            p.type = rng.nextInt(4);
+            p.x = cx + s * (-0.05f + rng.nextFloat() * 0.95f);
+            p.y = cy + s * (0.45f + rng.nextFloat() * 0.45f);
+            p.vx = (-10 + rng.nextFloat() * 20) * density;
+            p.vy = (-30 - rng.nextFloat() * 35) * density;
+            p.size = (7 + rng.nextFloat() * 6) * density;
+            p.rot = rng.nextFloat() * 6.283f;
+            p.spin = (rng.nextFloat() - 0.5f) * 3f;
+            p.max = 1.1f + rng.nextFloat() * 0.9f;
+            p.color = GEM_COLORS[rng.nextInt(GEM_COLORS.length)];
+            particles.add(p);
+        }
+        for (int i = particles.size() - 1; i >= 0; i--) {
+            if (!particles.get(i).update(dt)) particles.remove(i);
+        }
+        for (Particle p : particles) {
+            p.draw(c, particlePaint);
         }
 
         // Status line + progress bar.
-        float ty = cy + rt + base * 0.65f;
+        float ty = cy + s + base * 0.32f;
         c.drawText(status, cx, ty, text);
         float bw = Math.min(w * 0.42f, 360 * density), bh = 3 * density, by = ty + 14 * density;
         float bx = cx - bw / 2f;
@@ -192,12 +313,12 @@ public class RuneLoadingView extends View {
         float p = progress;
         if (p >= 0) {
             shownProgress += (Math.min(1f, p) - shownProgress) * 0.12f;
-            bar.setShader(new LinearGradient(bx, 0, bx + bw, 0, 0xFF9B4DFF, 0xFFE8C15A, Shader.TileMode.CLAMP));
+            bar.setShader(new LinearGradient(bx, 0, bx + bw, 0, 0xFFB57CFF, 0xFFFF7AD9, Shader.TileMode.CLAMP));
             c.drawRoundRect(bx, by, bx + bw * shownProgress, by + bh, bh, bh, bar);
         } else {
             float seg = bw * 0.25f, pos = ((t * 0.7f) % 1f) * (bw + seg) - seg;
             float l = Math.max(bx, bx + pos), r = Math.min(bx + bw, bx + pos + seg);
-            bar.setShader(new LinearGradient(l, 0, r, 0, 0xFF9B4DFF, 0xFFE8C15A, Shader.TileMode.CLAMP));
+            bar.setShader(new LinearGradient(l, 0, r, 0, 0xFFB57CFF, 0xFFFF7AD9, Shader.TileMode.CLAMP));
             if (r > l) c.drawRoundRect(l, by, r, by + bh, bh, bh, bar);
         }
         // Live RuneLite / launcher log: newest line bright at the bottom, older ones fading out above it.
