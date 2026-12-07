@@ -108,8 +108,8 @@ android {
         applicationId "com.codyedwin.runelitemobile"
         minSdkVersion 21
         targetSdkVersion 34
-        versionCode 30000601
-        versionName "0.6.1"
+        versionCode 30000602
+        versionName "0.6.2"
         multiDexEnabled true //important
         ndk {
             abiFilters "arm64-v8a", "armeabi-v7a", "x86", "x86_64"
