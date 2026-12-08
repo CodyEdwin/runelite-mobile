@@ -932,7 +932,9 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
                 .setTitle("Interface scale")
                 .setMessage("Scales the whole game interface: inventory, prayer book, chat, orbs and HUD. "
                         + "150% draws everything 1.5x larger. The 3D scene is upscaled by the same amount; "
-                        + "lower the render resolution as well for more FPS.")
+                        + "lower the render resolution as well for more FPS.\n\n"
+                        + "Applied by the in-game Interface Scale plugin (enabled by default). "
+                        + "Switch that plugin off to return the interface to native size.")
                 .setView(box)
                 .setPositiveButton(android.R.string.ok, (d, w) -> {
                     prefs.edit().putInt(LauncherPreferences.PREF_KEY_RUNELITE_INTERFACE_SCALE, 100 + bar.getProgress() * 10).apply();

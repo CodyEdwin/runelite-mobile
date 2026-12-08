@@ -46,6 +46,7 @@ import org.apache.commons.io.IOUtils;
 import org.lwjgl.glfw.CallbackBridge;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -398,10 +399,11 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 // Read from disk: this activity runs in its own process (:gui_installer).
                 int renderScale = LauncherPreferences.renderScale(androidx.preference.PreferenceManager.getDefaultSharedPreferences(this));
                 int interfaceScale = LauncherPreferences.interfaceScale(androidx.preference.PreferenceManager.getDefaultSharedPreferences(this));
-                // Interface scale maps to a smaller render resolution that is stretched back up.
-                if (interfaceScale > 100) {
-                    renderScale = Math.min(renderScale, (int) Math.round(10000.0 / interfaceScale));
-                }
+                // The Interface Scale plugin applies the interface scale itself. Do not fold it
+                // into renderScale here: otherwise switching the plugin off would leave the
+                // interface scaled by Stretched Mode with no way to turn it off.
+                clearPersistedStretchedMode();
+                args.add("-Drunelite.android.interfaceScale=" + interfaceScale);
                 if (renderScale < 100) {
                     args.add("-Drunelite.android.performanceMode=true");
                     args.add("-Drunelite.android.renderScale=" + renderScale);
@@ -413,7 +415,7 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 args.add("-Drunelite.android.perflog=true");
                 // Identifies the build in latestlog.txt ("Java arguments:" + the canvas banner), so a
                 // captured log always says which APK actually ran.
-                args.add("-Drunelite.android.buildtag=perf5-neon");
+                args.add("-Drunelite.android.buildtag=perf6-uiscale");
                 addHubPluginArgs(args);
                 if (androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
                         .getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_TOUCH_MODE, false)) {
@@ -508,8 +510,37 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
 
 
 
-    private void finalErrorDialog(CharSequence msg) {
-        dismissLoading();
+    /**
+     * Older Interface Scale builds enabled Stretched Mode permanently in the profile.
+     * That left the interface at Stretched Mode's default 150% even after the plugin was
+     * switched off, so the panel said "disabled" while the game stayed scaled. Both
+     * Performance mode and the new Interface Scale plugin start Stretched Mode for the
+     * session only, so clear the persisted flag before every launch.
+     */
+    private void clearPersistedStretchedMode() {
+        File dir = new File(Tools.getRuneLiteDir(), ".runelite");
+        File file = new File(dir, "runelite.properties");
+        if (!file.isFile()) return;
+
+        java.util.Properties props = new java.util.Properties();
+        try (InputStream in = new FileInputStream(file)) {
+            props.load(in);
+        } catch (IOException e) {
+            Log.w("JavaGUILauncher", "Could not read " + file, e);
+            return;
+        }
+        if ("false".equalsIgnoreCase(props.getProperty("stretchedmodeplugin"))) return;
+
+        props.setProperty("stretchedmodeplugin", "false");
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            props.store(out, null);
+            Log.i("JavaGUILauncher", "Cleared persisted Stretched Mode enable");
+        } catch (IOException e) {
+            Log.w("JavaGUILauncher", "Could not write " + file, e);
+        }
+    }
+
+    private void finalErrorDialog(CharSequence msg) {        dismissLoading();
         runOnUiThread(()-> new AlertDialog.Builder(this)
                 .setTitle(R.string.global_error)
                 .setMessage(msg)
