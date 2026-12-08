@@ -181,6 +181,32 @@ static JNIEnv* screen_env(void) {
 }
 
 /* 0x??RRGGBB screen pixels -> RGBA bytes (0xFFBBGGRR), opaque. dstStride in pixels. */
+#if defined(__aarch64__)
+#include <arm_neon.h>
+static void convert_screen(const uint32_t* src, uint32_t* dst, uint32_t w, uint32_t h, size_t dstStride) {
+    // The blitter thread converts the whole cacio screen (up to 1280x600) every displayed
+    // frame. One TBL per 16 bytes (4 pixels) did the per-pixel scalar R/B swap plus alpha
+    // mask that used to cost ~2-3 ms of the little cores per frame.
+    static const uint8_t perm[16] = {2, 1, 0, 16, 6, 5, 4, 16, 10, 9, 8, 16, 14, 13, 12, 16};
+    const uint8x16_t idx = vld1q_u8(perm);
+    const uint8x16_t alpha = vreinterpretq_u8_u32(vdupq_n_u32(0xFF000000u));
+    for (uint32_t y = 0; y < h; y++) {
+        const uint8_t* s = (const uint8_t*) (src + (size_t) y * w);
+        uint8_t* d = (uint8_t*) (dst + (size_t) y * dstStride);
+        size_t i = 0, n = (size_t) w * 4;
+        for (; i + 16 <= n; i += 16) {
+            uint8x16_t v = vqtbl1q_u8(vld1q_u8(s + i), idx);
+            vst1q_u8(d + i, vorrq_u8(v, alpha));
+        }
+        for (; i + 4 <= n; i += 4) {
+            uint32_t p;
+            memcpy(&p, s + i, 4);
+            p = 0xFF000000u | (p & 0x0000FF00u) | ((p >> 16) & 0xFFu) | ((p & 0xFFu) << 16);
+            memcpy(d + i, &p, 4);
+        }
+    }
+}
+#else
 static void convert_screen(const uint32_t* src, uint32_t* dst, uint32_t w, uint32_t h, size_t dstStride) {
     for (uint32_t y = 0; y < h; y++) {
         const uint32_t* s = src + (size_t) y * w;
@@ -191,6 +217,7 @@ static void convert_screen(const uint32_t* src, uint32_t* dst, uint32_t w, uint3
         }
     }
 }
+#endif
 
 typedef int (*screen_sink)(void* target, const uint32_t* src, uint32_t w, uint32_t h);
 

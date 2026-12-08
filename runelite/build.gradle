@@ -112,7 +112,14 @@ android {
         versionName "0.6.3"
         multiDexEnabled true //important
         ndk {
-            abiFilters "arm64-v8a", "armeabi-v7a", "x86", "x86_64"
+            // Dev builds on the device itself can restrict this to one ABI to save a lot of
+            // native compile time and RAM: ./gradlew -Pruneliteabis=arm64-v8a
+            def abis = (findProperty('runeliteabis') ?: "").toString()
+            if (abis.isEmpty()) {
+                abiFilters "arm64-v8a", "armeabi-v7a", "x86", "x86_64"
+            } else {
+                abiFilters(*abis.split(','))
+            }
         }
         externalNativeBuild {
             ndkBuild {
