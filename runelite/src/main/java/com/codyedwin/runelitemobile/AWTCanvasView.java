@@ -150,6 +150,9 @@ public class AWTCanvasView extends TextureView implements TextureView.SurfaceTex
     public void onSurfaceTextureAvailable(SurfaceTexture texture, int w, int h) {
         texture.setDefaultBufferSize(getCanvasWidth(), getCanvasHeight());
         updateFitTransform(getWidth(), getHeight());
+        ThreadPlacement.start();
+        perfLog("canvas up: buildtag=" + System.getProperty("runelite.android.buildtag", "unknown")
+                + " direct=" + sDirectBlit + " perflog=" + PERF_LOG);
         // On return from another app the view may still be mid-layout; refit once it settles.
         post(() -> {
             if (getSurfaceTexture() != null) getSurfaceTexture().setDefaultBufferSize(getCanvasWidth(), getCanvasHeight());
@@ -238,7 +241,14 @@ public class AWTCanvasView extends TextureView implements TextureView.SurfaceTex
      * (no Bitmap copy, no texture upload). Falls back to {@link #runFast} if no ANativeWindow.
      */
     private static final boolean sDirectBlit = false;
-    private static final boolean PERF_LOG = false;
+    /** Per-frame stage timings, enabled with -Drunelite.android.perflog=true. */
+    private static final boolean PERF_LOG = Boolean.getBoolean("runelite.android.perflog");
+
+    /** Logcat plus latestlog.txt, so the timing shows up in the app's "Share log file". */
+    private static void perfLog(String message) {
+        Log.i("AWTCanvasView", message);
+        System.out.println("AWTCanvasView: " + message);
+    }
 
     private boolean runDirect() {
         Surface surface = new Surface(getSurfaceTexture());
@@ -251,13 +261,17 @@ public class AWTCanvasView extends TextureView implements TextureView.SurfaceTex
         int canvasHeight = getCanvasHeight();
         long statsStart = System.nanoTime();
         int posted = 0, polls = 0;
+        long blitNs = 0, idleNs = 0;
         boolean force = true;
         com.codyedwin.runelitemobile.utils.ThreadPlacement.placeRenderThread();
         try {
             while (isCurrentRenderer() && surface.isValid()) {
                 polls++;
                 if (sForceFrame) { sForceFrame = false; force = true; }
+                long t0 = System.nanoTime();
                 int r = JREUtils.renderAWTScreenFrameToWindow(window, canvasWidth, canvasHeight, force);
+                long t1 = System.nanoTime();
+                if (r > 0) blitNs += t1 - t0; else idleNs += t1 - t0;
                 if (r < 0) {
                     if (-r == getCanvasWidth() * getCanvasHeight()) {
                         canvasWidth = getCanvasWidth();
@@ -279,12 +293,16 @@ public class AWTCanvasView extends TextureView implements TextureView.SurfaceTex
                 }
                 long now = System.nanoTime();
                 if (PERF_LOG && now - statsStart >= 5_000_000_000L) {
-                    Log.i("AWTCanvasView", String.format(java.util.Locale.ROOT, "direct blit: %.1f frames/s posted, %.0f polls/s",
-                            posted * 1e9 / (now - statsStart), polls * 1e9 / (now - statsStart)));
+                    perfLog(String.format(java.util.Locale.ROOT,
+                            "direct blit: %.1f frames/s, %.0f polls/s; per posted frame %.2f ms, idle copy %.2f ms/poll",
+                            posted * 1e9 / (now - statsStart), polls * 1e9 / (now - statsStart),
+                            posted == 0 ? 0 : blitNs / 1e6 / posted,
+                            polls == posted ? 0 : idleNs / 1e6 / (polls - posted)));
                     statsStart = now;
                     posted = 0;
                     polls = 0;
-                    com.codyedwin.runelitemobile.utils.ThreadPlacement.placeGameThreads();
+                    blitNs = 0;
+                    idleNs = 0;
                 }
             }
         } catch (Throwable throwable) {
@@ -303,6 +321,7 @@ public class AWTCanvasView extends TextureView implements TextureView.SurfaceTex
         boolean hardware = android.os.Build.VERSION.SDK_INT >= 23;
         long statsStart = System.nanoTime();
         int posted = 0, polls = 0;
+        long copyNs = 0, presentNs = 0, idleNs = 0;
         boolean force = true;
         com.codyedwin.runelitemobile.utils.ThreadPlacement.placeRenderThread();
         try {
@@ -311,7 +330,10 @@ public class AWTCanvasView extends TextureView implements TextureView.SurfaceTex
             while (isCurrentRenderer() && surface.isValid()) {
                 polls++;
                 if (sForceFrame) { sForceFrame = false; force = true; }
+                long t0 = System.nanoTime();
                 int r = JREUtils.renderAWTScreenFrameToBitmap(bitmap, force);
+                long t1 = System.nanoTime();
+                if (r > 0) copyNs += t1 - t0; else idleNs += t1 - t0;
                 if (r < 0) {
                     // Screen size changed (finalised from the laid-out view after this thread started).
                     if (-r == getCanvasWidth() * getCanvasHeight()) {
@@ -339,17 +361,24 @@ public class AWTCanvasView extends TextureView implements TextureView.SurfaceTex
                     } finally {
                         surface.unlockCanvasAndPost(canvas);
                     }
+                    presentNs += System.nanoTime() - t1;
                     posted++;
                     sFramesPosted++;
                 }
                 long now = System.nanoTime();
                 if (PERF_LOG && now - statsStart >= 5_000_000_000L) {
-                    Log.i("AWTCanvasView", String.format(java.util.Locale.ROOT, "blit: %.1f frames/s posted, %.0f polls/s",
-                            posted * 1e9 / (now - statsStart), polls * 1e9 / (now - statsStart)));
+                    perfLog(String.format(java.util.Locale.ROOT,
+                            "blit: %.1f frames/s, %.0f polls/s; per posted frame: copy %.2f ms, present %.2f ms; idle copy %.2f ms/poll",
+                            posted * 1e9 / (now - statsStart), polls * 1e9 / (now - statsStart),
+                            posted == 0 ? 0 : copyNs / 1e6 / posted,
+                            posted == 0 ? 0 : presentNs / 1e6 / posted,
+                            polls == posted ? 0 : idleNs / 1e6 / (polls - posted)));
                     statsStart = now;
                     posted = 0;
                     polls = 0;
-                    com.codyedwin.runelitemobile.utils.ThreadPlacement.placeGameThreads();
+                    copyNs = 0;
+                    presentNs = 0;
+                    idleNs = 0;
                 }
             }
         } catch (Throwable throwable) {

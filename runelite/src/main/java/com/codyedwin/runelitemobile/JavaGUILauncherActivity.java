@@ -410,6 +410,10 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 // Native helpers loaded by the shim (AAudio sound output, GPU mode).
                 args.add("-Drunelite.android.nativeDir=" + getApplicationInfo().nativeLibraryDir);
                 args.add("-Drunelite.android.stallProfiler=true");
+                args.add("-Drunelite.android.perflog=true");
+                // Identifies the build in latestlog.txt ("Java arguments:" + the canvas banner), so a
+                // captured log always says which APK actually ran.
+                args.add("-Drunelite.android.buildtag=perf4-idlog");
                 addHubPluginArgs(args);
                 if (androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
                         .getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_TOUCH_MODE, false)) {
@@ -1576,6 +1580,18 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
             }
             
             Logger.appendToLog("Info: Java arguments: " + Arrays.toString(javaArgList.toArray(new String[0])));
+            // Identity of the APK that is actually installed and running. installTime is decisive when
+            // several similarly named APKs exist: it matches the build/copy time of the installed file.
+            try
+            {
+                android.content.pm.PackageInfo self = getPackageManager().getPackageInfo(getPackageName(), 0);
+                Logger.appendToLog("Info: APK " + self.versionName
+                        + " installed " + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+                                .format(new java.util.Date(self.lastUpdateTime)));
+            }
+            catch (Exception ignored)
+            {
+            }
 
             File gameDirectory = mRuneLite ? Tools.getRuneLiteDir() : null;
             JREUtils.launchJavaVM(this, runtime, gameDirectory, javaArgList, LauncherPreferences.PREF_CUSTOM_JAVA_ARGS);

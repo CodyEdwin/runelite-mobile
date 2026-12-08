@@ -13,8 +13,40 @@ public final class ThreadPlacement {
     private static final String TAG = "ThreadPlacement";
     private static long sBigMask = -1, sLittleMask = -1;
     private static int sLastClientTid = -1;
+    private static int sMisses;
+    private static boolean sStarted;
 
     private ThreadPlacement() {
+    }
+
+    /**
+     * Keep the JVM game thread ("Client", the software renderer that limits FPS) on the big cores
+     * for as long as the process lives. Started once by the canvas: the game thread is created
+     * after the blitter thread on some launches, so pinning once at startup is not enough, and the
+     * check is cheap (it does nothing once the thread is already pinned).
+     */
+    public static void start() {
+        synchronized (ThreadPlacement.class) {
+            if (sStarted) return;
+            sStarted = true;
+        }
+        Thread t = new Thread(() -> {
+            while (true) {
+                try {
+                    placeGameThreads();
+                } catch (Throwable e) {
+                    Log.w(TAG, "placeGameThreads: " + e);
+                }
+                try {
+                    Thread.sleep(2000);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+        }, "ThreadPlacement");
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
     }
 
     private static synchronized void computeMasks() {
@@ -33,7 +65,13 @@ public final class ThreadPlacement {
         if (max <= 0 || big == 0 || little == 0) { big = 0; little = 0; } // homogeneous / unknown
         sBigMask = big;
         sLittleMask = little;
-        Log.i(TAG, "big cores mask=0x" + Long.toHexString(big) + " little=0x" + Long.toHexString(little));
+        log("big cores mask=0x" + Long.toHexString(big) + " little=0x" + Long.toHexString(little));
+    }
+
+    /** Logcat plus latestlog.txt, so placement shows up in the app's "Share log file". */
+    private static void log(String message) {
+        Log.i(TAG, message);
+        System.out.println(TAG + ": " + message);
     }
 
     /** Call on the blitter thread itself. */
@@ -41,7 +79,7 @@ public final class ThreadPlacement {
         computeMasks();
         if (sLittleMask == 0) return;
         int r = JREUtils.setThreadAffinity(android.os.Process.myTid(), sLittleMask);
-        Log.i(TAG, "blitter thread -> little cores: " + r);
+        log("blitter thread -> little cores: " + r);
     }
 
     /** Find the JVM's game thread ("Client") and keep it on the big cores. Cheap; call periodically. */
@@ -57,9 +95,13 @@ public final class ThreadPlacement {
             try { tid = Integer.parseInt(task.getName()); } catch (NumberFormatException e) { continue; }
             if (tid == sLastClientTid) return;
             int r = JREUtils.setThreadAffinity(tid, sBigMask);
-            Log.i(TAG, "Client thread " + tid + " -> big cores: " + r);
+            log("Client thread " + tid + " -> big cores: " + r);
             if (r == 0) sLastClientTid = tid;
             return;
+        }
+        if (++sMisses == 5) {
+            Log.w(TAG, "Client thread not found in /proc/self/task; not pinning");
+            System.out.println(TAG + ": Client thread not found in /proc/self/task; not pinning");
         }
     }
 

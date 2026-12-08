@@ -14,6 +14,37 @@
 #include <android/log.h>
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "rlawt", __VA_ARGS__)
 
+// Convert a tightly packed GL_RGBA8 buffer (bytes R,G,B,A per pixel) into the Java int[] layout the
+// canvas expects (0x00RRGGBB, little-endian bytes B,G,R,0). On aarch64 one TBL per 16 bytes does the
+// R/B swap and zeroes alpha; the old scalar loop cost ~3 ms a frame at 1206x600 and was essentially
+// the whole "readback" number in the GPU-mode profile.
+#if defined(__aarch64__)
+#include <arm_neon.h>
+static void swizzle_rgba_to_argb(const void *srcv, void *dstv, size_t nbytes) {
+    const uint8_t *src = (const uint8_t *) srcv;
+    uint8_t *dst = (uint8_t *) dstv;
+    static const uint8_t perm[16] = {2, 1, 0, 16, 6, 5, 4, 16, 10, 9, 8, 16, 14, 13, 12, 16};
+    uint8x16_t idx = vld1q_u8(perm);
+    size_t i = 0;
+    for (; i + 16 <= nbytes; i += 16) vst1q_u8(dst + i, vqtbl1q_u8(vld1q_u8(src + i), idx));
+    for (; i + 4 <= nbytes; i += 4) {
+        uint32_t p; memcpy(&p, src + i, 4);
+        p = ((p & 0xFFu) << 16) | (p & 0xFF00u) | ((p >> 16) & 0xFFu);
+        memcpy(dst + i, &p, 4);
+    }
+}
+#else
+static void swizzle_rgba_to_argb(const void *srcv, void *dstv, size_t nbytes) {
+    const uint32_t *src = (const uint32_t *) srcv;
+    uint32_t *dst = (uint32_t *) dstv;
+    size_t n = nbytes >> 2;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t p = src[i];
+        dst[i] = ((p & 0xFFu) << 16) | (p & 0xFF00u) | ((p >> 16) & 0xFFu);
+    }
+}
+#endif
+
 static void *mg;
 static EGLDisplay dpy = EGL_NO_DISPLAY; static EGLContext ctx = EGL_NO_CONTEXT; static EGLSurface surf = EGL_NO_SURFACE;
 #define NPBO 3
@@ -379,11 +410,9 @@ map:
             const uint8_t *src = p_glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr) w * h * 4, GL_MAP_READ_BIT);
             if (src) {
                 jint *out = (*env)->GetPrimitiveArrayCritical(env, dst, 0);
-                for (int y = 0; y < h; y++) {
-                    uint32_t *d = (uint32_t *) (out + (size_t) y * w);
-                    memcpy(d, src + (size_t) y * w * 4, (size_t) w * 4);
-                    for (int x = 0; x < w; x++) { uint32_t p = d[x]; d[x] = ((p & 0xFF) << 16) | (p & 0xFF00) | ((p >> 16) & 0xFF); }
-                }
+                // glBlitFramebuffer already flipped the image, so src is top-down: one pass over the
+                // whole buffer instead of a per-row memcpy followed by a per-pixel swizzle.
+                swizzle_rgba_to_argb(src, out, (size_t) w * h * 4);
                 (*env)->ReleasePrimitiveArrayCritical(env, dst, out, 0);
                 p_glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
                 t2 = now_us();
@@ -402,6 +431,18 @@ map:
 
 JNIEXPORT jint JNICALL JF(nSwap)(JNIEnv *env, jclass c, jintArray dst, jintArray outWH) {
     if (!fbo) return 0;
+    // One-shot identity of the readback path, on stdout so it lands in the captured log: tells us
+    // whether the async blit+fence ring is really active or the older blocking map path is in use.
+    static int pathLogged;
+    if (!pathLogged) {
+        pathLogged = 1;
+        const char *path = (p_glBlitFramebuffer && p_glFenceSync && !getenv("RLAWT_PBO_READBACK"))
+                ? "swapRing(async,2 frames)" : (p_glFenceSync ? "pboRing(1 frame)" : "blocking map");
+        const char *ver = p_glGetString ? (const char *) p_glGetString(GL_VERSION) : NULL;
+        printf("rlawt: readback=%s pbo=%d fences=%d %dx%d GL=%s\n", path, NPBO, p_glFenceSync ? 1 : 0,
+                fw, fh, ver ? ver : "?");
+        fflush(stdout);
+    }
     if (p_glBlitFramebuffer && p_glFenceSync && !getenv("RLAWT_PBO_READBACK")) return swapRing(env, dst, outWH);
     GLint prevRead = 0, prevPack = 0;
     p_glGetIntegerv(0x8CAA, &prevRead); p_glGetIntegerv(0x88ED, &prevPack);
@@ -429,9 +470,8 @@ JNIEXPORT jint JNICALL JF(nSwap)(JNIEnv *env, jclass c, jintArray dst, jintArray
                 // The mapped PBO is uncached on mobile GPUs: per-pixel loads from it cost ~15 ms a
                 // frame. Copy each row out with memcpy's wide loads first, then swizzle in cache.
                 for (int y = 0; y < h; y++) {
-                    uint32_t *d = (uint32_t *) (out + (size_t) y * w);
-                    memcpy(d, src + (size_t) (h - 1 - y) * w * 4, (size_t) w * 4);
-                    for (int x = 0; x < w; x++) { uint32_t p = d[x]; d[x] = ((p & 0xFF) << 16) | (p & 0xFF00) | ((p >> 16) & 0xFF); }
+                    swizzle_rgba_to_argb(src + (size_t) (h - 1 - y) * w * 4,
+                                         (uint8_t *) out + (size_t) y * w * 4, (size_t) w * 4);
                 }
                 (*env)->ReleasePrimitiveArrayCritical(env, dst, out, 0);
                 p_glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
