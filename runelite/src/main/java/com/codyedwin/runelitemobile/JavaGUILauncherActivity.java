@@ -516,12 +516,27 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
      * switched off, so the panel said "disabled" while the game stayed scaled. Both
      * Performance mode and the new Interface Scale plugin start Stretched Mode for the
      * session only, so clear the persisted flag before every launch.
+     *
+     * <p>RuneLite 1.13.9 keeps each profile in {@code .runelite/profiles2/}, so the old
+     * root {@code runelite.properties} is not enough: every profile file is checked.
      */
     private void clearPersistedStretchedMode() {
-        File dir = new File(Tools.getRuneLiteDir(), ".runelite");
-        File file = new File(dir, "runelite.properties");
+        File runeLiteDir = new File(Tools.getRuneLiteDir(), ".runelite");
+        clearStretchedFlag(new File(runeLiteDir, "runelite.properties"));
+
+        File[] profiles = new File(runeLiteDir, "profiles2")
+                .listFiles((dir, name) -> name.endsWith(".properties"));
+        if (profiles != null) {
+            for (File profile : profiles) {
+                clearStretchedFlag(profile);
+            }
+        }
+    }
+
+    private void clearStretchedFlag(File file) {
         if (!file.isFile()) return;
 
+        final String key = "runelite.stretchedmodeplugin";
         java.util.Properties props = new java.util.Properties();
         try (InputStream in = new FileInputStream(file)) {
             props.load(in);
@@ -529,12 +544,12 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
             Log.w("JavaGUILauncher", "Could not read " + file, e);
             return;
         }
-        if ("false".equalsIgnoreCase(props.getProperty("stretchedmodeplugin"))) return;
+        if ("false".equalsIgnoreCase(props.getProperty(key))) return;
 
-        props.setProperty("stretchedmodeplugin", "false");
+        props.setProperty(key, "false");
         try (FileOutputStream out = new FileOutputStream(file)) {
             props.store(out, null);
-            Log.i("JavaGUILauncher", "Cleared persisted Stretched Mode enable");
+            Log.i("JavaGUILauncher", "Cleared persisted Stretched Mode enable in " + file.getName());
         } catch (IOException e) {
             Log.w("JavaGUILauncher", "Could not write " + file, e);
         }
