@@ -555,7 +555,8 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
         }
     }
 
-    private void finalErrorDialog(CharSequence msg) {        dismissLoading();
+    private void finalErrorDialog(CharSequence msg) {
+        dismissLoading();
         runOnUiThread(()-> new AlertDialog.Builder(this)
                 .setTitle(R.string.global_error)
                 .setMessage(msg)
