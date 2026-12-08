@@ -403,6 +403,9 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 // into renderScale here: otherwise switching the plugin off would leave the
                 // interface scaled by Stretched Mode with no way to turn it off.
                 clearPersistedStretchedMode();
+                if (interfaceScale > 100) {
+                    enableInterfaceScalePlugin();
+                }
                 args.add("-Drunelite.android.interfaceScale=" + interfaceScale);
                 if (renderScale < 100) {
                     args.add("-Drunelite.android.performanceMode=true");
@@ -533,8 +536,42 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
         }
     }
 
-    private void clearStretchedFlag(File file) {
+    /** Makes the in-game Interface Scale plugin show as enabled when the launcher setting is active. */
+    private void enableInterfaceScalePlugin() {
+        File runeLiteDir = new File(Tools.getRuneLiteDir(), ".runelite");
+        setPluginFlag(new File(runeLiteDir, "runelite.properties"), "runelite.interfacescaleplugin");
+
+        File[] profiles = new File(runeLiteDir, "profiles2")
+                .listFiles((dir, name) -> name.endsWith(".properties"));
+        if (profiles != null) {
+            for (File profile : profiles) {
+                setPluginFlag(profile, "runelite.interfacescaleplugin");
+            }
+        }
+    }
+
+    private void setPluginFlag(File file, String key) {
         if (!file.isFile()) return;
+
+        java.util.Properties props = new java.util.Properties();
+        try (InputStream in = new FileInputStream(file)) {
+            props.load(in);
+        } catch (IOException e) {
+            Log.w("JavaGUILauncher", "Could not read " + file, e);
+            return;
+        }
+        if ("true".equalsIgnoreCase(props.getProperty(key))) return;
+
+        props.setProperty(key, "true");
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            props.store(out, null);
+            Log.i("JavaGUILauncher", "Enabled Interface Scale in " + file.getName());
+        } catch (IOException e) {
+            Log.w("JavaGUILauncher", "Could not write " + file, e);
+        }
+    }
+
+    private void clearStretchedFlag(File file) {        if (!file.isFile()) return;
 
         final String key = "runelite.stretchedmodeplugin";
         java.util.Properties props = new java.util.Properties();
