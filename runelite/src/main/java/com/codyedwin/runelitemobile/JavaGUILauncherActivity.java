@@ -349,22 +349,19 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
     private void startRuneLite() {
         new Thread(() -> {
             try {
-                File jar = Tools.getRuneLiteJar();
                 String clientClasspath = getIntent().getStringExtra(EXTRA_RUNELITE_CLASSPATH);
                 String clientVersion = getIntent().getStringExtra(EXTRA_RUNELITE_VERSION);
-                if (clientClasspath != null) {
-                    for (String entry : clientClasspath.split(File.pathSeparator)) {
-                        if (!new File(entry).isFile()) {
-                            Log.w("JavaGUILauncher", "Downloaded RuneLite is incomplete (" + entry + "), using the bundled client");
-                            clientClasspath = null;
-                            clientVersion = null;
-                            break;
-                        }
-                    }
-                }
-                if(clientClasspath == null && !jar.isFile()) {
-                    finalErrorDialog(getString(R.string.runelite_not_installed, jar.getAbsolutePath()));
+                if (clientClasspath == null || clientVersion == null) {
+                    finalErrorDialog("No official RuneLite release is installed.\n\n"
+                            + "This build only runs official RuneLite releases. Connect to the internet and press PLAY again.");
                     return;
+                }
+                for (String entry : clientClasspath.split(File.pathSeparator)) {
+                    if (!new File(entry).isFile()) {
+                        finalErrorDialog("The downloaded RuneLite release is incomplete.\n\n"
+                                + "Press PLAY again to download the latest official release.");
+                        return;
+                    }
                 }
 
                 Runtime runtime = null;
@@ -403,9 +400,6 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 // into renderScale here: otherwise switching the plugin off would leave the
                 // interface scaled by Stretched Mode with no way to turn it off.
                 clearPersistedStretchedMode();
-                if (interfaceScale > 100) {
-                    enableInterfaceScalePlugin();
-                }
                 args.add("-Drunelite.android.interfaceScale=" + interfaceScale);
                 if (renderScale < 100) {
                     args.add("-Drunelite.android.performanceMode=true");
@@ -418,7 +412,7 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 args.add("-Drunelite.android.perflog=true");
                 // Identifies the build in latestlog.txt ("Java arguments:" + the canvas banner), so a
                 // captured log always says which APK actually ran.
-                args.add("-Drunelite.android.buildtag=perf6-uiscale");
+                args.add("-Drunelite.android.buildtag=latest-official");
                 addHubPluginArgs(args);
                 if (androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
                         .getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_TOUCH_MODE, false)) {
@@ -458,18 +452,13 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 }
                 // Keep RuneLite's ~/.runelite inside its own instance directory
                 args.add("-Duser.home=" + Tools.getRuneLiteDir().getAbsolutePath());
-                String clientJars = clientClasspath != null ? clientClasspath : jar.getAbsolutePath();
-                if (clientClasspath != null) {
-                    java.util.ArrayList<String> extraArgs = getIntent().getStringArrayListExtra(EXTRA_RUNELITE_JVM_ARGS);
-                    if (extraArgs != null) args.addAll(extraArgs);
-                }
-                if (clientVersion != null) {
-                    // The shim writes this once RuneLite's window is up, so the launcher knows the
-                    // version works (a downloaded version that never gets there is rolled back).
-                    args.add("-Drunelite.android.okFile=" + com.codyedwin.runelitemobile.runeliteupdate.RuneLiteUpdates.okFile(this, clientVersion).getAbsolutePath());
-                }
-                Log.i("JavaGUILauncher", "Starting RuneLite " + (clientVersion != null ? clientVersion : "(bundled)")
-                        + (clientClasspath != null ? " from the official release" : " from the bundled runelite.jar"));
+                String clientJars = clientClasspath;
+                java.util.ArrayList<String> extraArgs = getIntent().getStringArrayListExtra(EXTRA_RUNELITE_JVM_ARGS);
+                if (extraArgs != null) args.addAll(extraArgs);
+                // The shim writes this once RuneLite's window is up, so the launcher knows the
+                // version works (a downloaded version that never gets there is rolled back).
+                args.add("-Drunelite.android.okFile=" + com.codyedwin.runelitemobile.runeliteupdate.RuneLiteUpdates.okFile(this, clientVersion).getAbsolutePath());
+                Log.i("JavaGUILauncher", "Starting RuneLite " + clientVersion + " (official)");
                 args.add("-cp");
                 // runelite-android.jar must come first: it overrides JagexAuthService and its
                 // entry point makes the client frame fill the caciocavallo virtual screen.
@@ -536,42 +525,8 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
         }
     }
 
-    /** Makes the in-game Interface Scale plugin show as enabled when the launcher setting is active. */
-    private void enableInterfaceScalePlugin() {
-        File runeLiteDir = new File(Tools.getRuneLiteDir(), ".runelite");
-        setPluginFlag(new File(runeLiteDir, "runelite.properties"), "runelite.interfacescaleplugin");
-
-        File[] profiles = new File(runeLiteDir, "profiles2")
-                .listFiles((dir, name) -> name.endsWith(".properties"));
-        if (profiles != null) {
-            for (File profile : profiles) {
-                setPluginFlag(profile, "runelite.interfacescaleplugin");
-            }
-        }
-    }
-
-    private void setPluginFlag(File file, String key) {
+    private void clearStretchedFlag(File file) {
         if (!file.isFile()) return;
-
-        java.util.Properties props = new java.util.Properties();
-        try (InputStream in = new FileInputStream(file)) {
-            props.load(in);
-        } catch (IOException e) {
-            Log.w("JavaGUILauncher", "Could not read " + file, e);
-            return;
-        }
-        if ("true".equalsIgnoreCase(props.getProperty(key))) return;
-
-        props.setProperty(key, "true");
-        try (FileOutputStream out = new FileOutputStream(file)) {
-            props.store(out, null);
-            Log.i("JavaGUILauncher", "Enabled Interface Scale in " + file.getName());
-        } catch (IOException e) {
-            Log.w("JavaGUILauncher", "Could not write " + file, e);
-        }
-    }
-
-    private void clearStretchedFlag(File file) {        if (!file.isFile()) return;
 
         final String key = "runelite.stretchedmodeplugin";
         java.util.Properties props = new java.util.Properties();

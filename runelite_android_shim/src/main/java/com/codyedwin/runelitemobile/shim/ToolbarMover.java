@@ -34,8 +34,13 @@ final class ToolbarMover {
                               .invoke(injector, clientUiClass);
 
             Field withTitleBar = field(clientUiClass, "withTitleBar");
+            Object sidebarValue = field(clientUiClass, "sidebar").get(ui);
+            if (!(sidebarValue instanceof JComponent)) {
+                // RuneLite 1.13.10+ has its own Sidebar and places the toolbar in it on Android.
+                return;
+            }
+            JComponent sidebar = (JComponent) sidebarValue;
             JPanel toolbar = (JPanel) field(clientUiClass, "toolbarPanel").get(ui);
-            JComponent sidebar = (JComponent) field(clientUiClass, "sidebar").get(ui);
             if (sidebar != null && sidebar.getClientProperty("JTabbedPane.leadingComponent") == null) {
                 SideBarStyle.apply(sidebar);
             }

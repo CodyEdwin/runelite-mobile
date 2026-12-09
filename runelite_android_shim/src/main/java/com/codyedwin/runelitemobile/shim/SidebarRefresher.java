@@ -64,8 +64,11 @@ final class SidebarRefresher {
         if (!sEnabled) return;
         sTick++;
         JComponent sb = sidebar();
-        if (sb != null && sb.getClientProperty("JTabbedPane.leadingComponent") == null) SideBarStyle.apply(sb);
-        if (sb != null && (sTick % 15) == 0 && !Boolean.getBoolean("runelite.android.classicSidebar")) SideBarStyle.trimToolbar(sb);
+        if (sb instanceof JTabbedPane) {
+            // RuneLite 1.13.8 and older use a JTabbedPane sidebar with our custom stone tabs.
+            if (sb.getClientProperty("JTabbedPane.leadingComponent") == null) SideBarStyle.apply(sb);
+            if ((sTick % 15) == 0 && !Boolean.getBoolean("runelite.android.classicSidebar")) SideBarStyle.trimToolbar(sb);
+        }
         if (sb != null) {
             // Opening/closing the sidebar resizes the whole window; repaint all of it a few times
             // or the old strip/panel stays half drawn.
@@ -154,8 +157,15 @@ final class SidebarRefresher {
                     .invoke(injector, clientUiClass);
             Field f = clientUiClass.getDeclaredField("sidebar");
             f.setAccessible(true);
-            sSidebar = (JComponent) f.get(ui);
-            if (sSidebar != null) System.out.println("SidebarRefresher: tracking " + sSidebar.getClass().getName());
+            Object value = f.get(ui);
+            // 1.13.10+ stores a Provider<Sidebar>; older builds store the sidebar JComponent directly.
+            if (value instanceof javax.inject.Provider) {
+                value = ((javax.inject.Provider<?>) value).get();
+            }
+            if (value instanceof JComponent) {
+                sSidebar = (JComponent) value;
+                System.out.println("SidebarRefresher: tracking " + sSidebar.getClass().getName());
+            }
         } catch (Throwable ignored) {
         }
         return sSidebar;

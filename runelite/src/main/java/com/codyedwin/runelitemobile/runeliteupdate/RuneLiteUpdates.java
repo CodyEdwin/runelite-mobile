@@ -52,44 +52,42 @@ public final class RuneLiteUpdates {
      * (failures, e.g. offline, just keep the installed version) and pick the client to launch.
      */
     public static RuneLiteBootstrap.LaunchPlan prepareLaunch(Activity activity) {
-        String bundled = bundledVersion(activity);
         UpdaterStatus.begin();
-        UpdaterStatus.log("bundled client " + bundled);
         try {
             RuneLiteBootstrap b = bootstrap(activity);
-            RuneLiteBootstrap.State state = b.loadState();
-            UpdaterStatus.log("client mode " + RuneLiteBootstrap.modeLabel(state.mode));
-            if (!(RuneLiteBootstrap.MODE_AUTO.equals(state.mode) || RuneLiteBootstrap.MODE_OFFICIAL.equals(state.mode)))
-                UpdaterStatus.log("no update check (mode " + RuneLiteBootstrap.modeLabel(state.mode) + ")");
-            if (RuneLiteBootstrap.MODE_AUTO.equals(state.mode) || RuneLiteBootstrap.MODE_OFFICIAL.equals(state.mode)) {
-                try {
-                    RuneLiteBootstrap.UpdateResult r = b.checkForUpdate((msg, pct) ->
-                            ProgressLayout.setProgress(ProgressLayout.DOWNLOAD_RUNELITE, pct, msg));
-                    Log.i(TAG, r.message + (r.compat != null ? "\n" + r.compat : ""));
-                    UpdaterStatus.log(r.message + (r.downloaded ? " (" + UpdaterStatus.bytes(r.bytesDownloaded) + " downloaded)" : ""));
-                    if (r.downloaded || (r.compat != null && !r.compat.isCompatible())) toast(activity, r.message);
-                } catch (IOException e) {
-                    Log.w(TAG, "RuneLite update check failed", e);
-                    UpdaterStatus.log("couldn't check for updates (" + UpdaterStatus.reason(e) + "), keeping installed clients");
-                    toast(activity, "Couldn't check for RuneLite updates: " + e.getMessage());
-                } finally {
-                    ProgressLayout.clearProgress(ProgressLayout.DOWNLOAD_RUNELITE);
-                }
+            // This build only ever runs official RuneLite releases. Never the bundled copy.
+            b.setMode(RuneLiteBootstrap.MODE_OFFICIAL);
+            UpdaterStatus.log("client mode latest official");
+            try {
+                RuneLiteBootstrap.UpdateResult r = b.checkForUpdate((msg, pct) ->
+                        ProgressLayout.setProgress(ProgressLayout.DOWNLOAD_RUNELITE, pct, msg));
+                Log.i(TAG, r.message + (r.compat != null ? "\n" + r.compat : ""));
+                UpdaterStatus.log(r.message + (r.downloaded ? " (" + UpdaterStatus.bytes(r.bytesDownloaded) + " downloaded)" : ""));
+                if (r.downloaded || (r.compat != null && !r.compat.isCompatible())) toast(activity, r.message);
+            } catch (IOException e) {
+                Log.w(TAG, "RuneLite update check failed", e);
+                UpdaterStatus.log("couldn't check for updates (" + UpdaterStatus.reason(e) + ")");
+                toast(activity, "Couldn't check for RuneLite updates: " + e.getMessage());
+            } finally {
+                ProgressLayout.clearProgress(ProgressLayout.DOWNLOAD_RUNELITE);
             }
-            RuneLiteBootstrap.LaunchPlan plan = b.planLaunch(bundled);
+
+            RuneLiteBootstrap.LaunchPlan plan = b.planLaunch(null);
+            if (plan.isBundled()) {
+                throw new IOException("No official RuneLite release is installed and it could not be downloaded");
+            }
             if (plan.note != null) {
                 Log.i(TAG, plan.note);
-                if (!plan.note.startsWith("Using the bundled RuneLite " + bundled + " (newer")) toast(activity, plan.note);
+                toast(activity, plan.note);
             }
-            Log.i(TAG, "Launching RuneLite " + plan.version + (plan.isBundled() ? " (bundled)" : " (official)"));
-            UpdaterStatus.log("launching RuneLite " + plan.version + (plan.isBundled() ? " (bundled)" : " (official)"));
+            Log.i(TAG, "Launching RuneLite " + plan.version + " (official)");
+            UpdaterStatus.log("launching RuneLite " + plan.version + " (official)");
             return plan;
         } catch (Exception e) {
-            Log.w(TAG, "Falling back to the bundled RuneLite", e);
-            UpdaterStatus.log("updater error (" + UpdaterStatus.reason(e) + "), launching bundled " + bundled);
-            RuneLiteBootstrap.LaunchPlan plan = new RuneLiteBootstrap.LaunchPlan();
-            plan.version = bundled;
-            return plan;
+            Log.w(TAG, "No official RuneLite available", e);
+            UpdaterStatus.log("no official RuneLite available: " + UpdaterStatus.reason(e));
+            throw new RuntimeException("RuneLite Mobile only runs official RuneLite releases. "
+                    + "Connect to the internet so it can download the latest one, then press PLAY again.", e);
         }
     }
 
@@ -109,41 +107,17 @@ public final class RuneLiteUpdates {
             return;
         }
         RuneLiteBootstrap.State state = b.loadState();
-        String bundled = bundledVersion(activity);
-
-        ArrayList<String> labels = new ArrayList<>();
-        ArrayList<String> modes = new ArrayList<>();
-        labels.add("Automatic: newest of the official release and the bundled client, updates on launch");
-        modes.add(RuneLiteBootstrap.MODE_AUTO);
-        labels.add("Latest official RuneLite release, updates on launch");
-        modes.add(RuneLiteBootstrap.MODE_OFFICIAL);
-        labels.add("Bundled client only (" + bundled + "), no downloads");
-        modes.add(RuneLiteBootstrap.MODE_BUNDLED);
-        if (state.previous != null && b.loadManifest(state.previous) != null) {
-            labels.add("Previous official release (" + state.previous + "), no update checks");
-            modes.add(RuneLiteBootstrap.MODE_PREVIOUS);
-        }
-        int checked = Math.max(0, modes.indexOf(state.mode));
-
         new AlertDialog.Builder(activity)
-                .setTitle("RuneLite client\n" + statusLine(b, state, bundled))
-                .setSingleChoiceItems(labels.toArray(new String[0]), checked, (dialog, which) -> {
-                    try {
-                        b.setMode(modes.get(which));
-                        b.resetAttempts();
-                    } catch (IOException e) {
-                        Tools.showError(activity, e);
-                    }
-                })
+                .setTitle("RuneLite client\n" + statusLine(state))
+                .setMessage("Always the latest official RuneLite release. The bundled client is never used.")
                 .setPositiveButton("Check for RuneLite updates", (d, w) -> checkNow(activity, b))
                 .setNegativeButton(android.R.string.ok, null)
                 .show();
     }
 
-    private static String statusLine(RuneLiteBootstrap b, RuneLiteBootstrap.State state, String bundled) {
+    private static String statusLine(RuneLiteBootstrap.State state) {
         StringBuilder sb = new StringBuilder();
-        sb.append("Bundled: ").append(bundled);
-        sb.append("\nOfficial installed: ").append(state.current != null ? state.current : "none");
+        sb.append("Official installed: ").append(state.current != null ? state.current : "none");
         if (state.previous != null) sb.append(" (fallback ").append(state.previous).append(')');
         if (state.latestSeen != null && !state.latestSeen.equals(state.current)) sb.append("\nLatest release: ").append(state.latestSeen);
         if (state.lastCheck > 0) sb.append("\nLast check: ").append(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(state.lastCheck)));
@@ -160,12 +134,6 @@ public final class RuneLiteUpdates {
                         ProgressLayout.setProgress(ProgressLayout.DOWNLOAD_RUNELITE, pct, msg));
                 message = r.message;
                 if (r.compat != null) Log.i(TAG, r.compat.toString());
-                RuneLiteBootstrap.State s = b.loadState();
-                if (RuneLiteBootstrap.MODE_BUNDLED.equals(s.mode) || RuneLiteBootstrap.MODE_PREVIOUS.equals(s.mode))
-                    message += ". Pick \"Automatic\" or \"Latest official\" to play it.";
-                else if (RuneLiteBootstrap.MODE_AUTO.equals(s.mode) && s.current != null
-                        && RuneLiteBootstrap.compareVersions(s.current, bundledVersion(activity)) < 0)
-                    message += ". The bundled " + bundledVersion(activity) + " is newer, so Automatic keeps using it.";
             } catch (IOException e) {
                 Log.w(TAG, "RuneLite update check failed", e);
                 message = "RuneLite update check failed: " + e.getMessage();

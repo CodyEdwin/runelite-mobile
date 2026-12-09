@@ -67,6 +67,34 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
         publishPlayShortcut();
         if (savedInstanceState == null) takeQuickPlay(getIntent());
         if (savedInstanceState == null) requestBackgroundRunning();
+        if (savedInstanceState == null) {
+            new android.os.Handler(android.os.Looper.getMainLooper())
+                    .postDelayed(this::maybeAskAllFilesAccess, 1500);
+        }
+    }
+
+    /** Ask once, on the first launch, for the /sdcard access the plugin folder and logs need. */
+    private void maybeAskAllFilesAccess() {
+        if (android.os.Build.VERSION.SDK_INT < 30 || Tools.hasAllFilesAccess()) return;
+        if (prefs.getBoolean("allFilesAsked", false)) return;
+        prefs.edit().putBoolean("allFilesAsked", true).apply();
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Allow all files access")
+                .setMessage("RuneLite Mobile reads plugin jars from /sdcard/RuneLite/plugins and writes logs there. "
+                        + "Android needs \"All files access\" for that folder.\n\n"
+                        + "Tap Allow, then turn on All files access for RuneLite Mobile.")
+                .setPositiveButton("Allow", (d, w) -> openAllFilesSettings())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void openAllFilesSettings() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+        }
     }
 
     /** Notification permission for the "running" notification, and no battery optimization so Android doesn't freeze the game. */
@@ -1045,14 +1073,7 @@ public class RuneLiteMobileActivity extends AppCompatActivity {
                     .setTitle("Allow all files access")
                     .setMessage("Sideloaded plugins are the jars in /sdcard/RuneLite/plugins. "
                             + "Android needs \"All files access\" for that folder.")
-                    .setPositiveButton("Allow", (d, w) -> {
-                        try {
-                            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                    Uri.parse("package:" + getPackageName())));
-                        } catch (Exception e) {
-                            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
-                        }
-                    })
+                    .setPositiveButton("Allow", (d, w) -> openAllFilesSettings())
                     .setNegativeButton(android.R.string.cancel, null)
                     .show();
             return;

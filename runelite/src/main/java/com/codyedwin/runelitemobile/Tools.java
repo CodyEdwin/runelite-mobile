@@ -341,54 +341,17 @@ public final class Tools {
     }
 
     /**
-     * Make sure the bundled RuneLite jar is present. Components are normally unpacked in the
-     * background at startup; this is a safety net for the first tap on "Play".
+     * Make sure the Android shim jar is present. The RuneLite client itself is always an
+     * official release downloaded by {@link com.codyedwin.runelitemobile.runeliteupdate.RuneLiteUpdates};
+     * the APK's bundled client is never launched.
      */
-    private static final String RUNELITE_JAR_REVISION = "xdarl-android-shim-1";
-    private static final String RUNELITE_JAR_REVISION_FILE = ".jar-revision";
-
     public static void ensureRuneLiteInstalled(Context context) throws IOException {
         File runeLiteDir = getRuneLiteDir();
-        File jar = getRuneLiteJar();
-        File revisionFile = new File(runeLiteDir, RUNELITE_JAR_REVISION_FILE);
-
-        boolean jarMissing = !jar.isFile();
-        String installedRevision = null;
-        if (revisionFile.isFile()) {
-            try (InputStream input = new FileInputStream(revisionFile)) {
-                installedRevision = read(input).trim();
-            }
-        }
-
-        if (!jarMissing && RUNELITE_JAR_REVISION.equals(installedRevision)) {
-            // The Android shim is tiny and changes more often than the client: always refresh it.
-            copyAssetFile(context, "components/runelite/runelite-android.jar",
-                    runeLiteDir.getAbsolutePath(), true);
-            return;
-        }
-
         FileUtils.ensureDirectory(runeLiteDir);
-        if (jarMissing) {
-            String[] assetList = context.getAssets().list("components/runelite");
-            if (assetList == null || assetList.length == 0)
-                throw new IOException("The launcher APK does not contain the RuneLite client");
-            for (String assetName : assetList) {
-                copyAssetFile(context, "components/runelite/" + assetName,
-                        runeLiteDir.getAbsolutePath(), true);
-            }
-        } else {
-            // Replace only the client jars so existing RuneLite profiles and settings survive.
-            copyAssetFile(context, "components/runelite/runelite.jar",
-                    runeLiteDir.getAbsolutePath(), true);
-            copyAssetFile(context, "components/runelite/runelite-android.jar",
-                    runeLiteDir.getAbsolutePath(), true);
-        }
-
-        if (!jar.isFile() || !getRuneLiteAndroidJar().isFile())
-            throw new IOException("Failed to unpack the RuneLite client");
-        try (FileOutputStream output = new FileOutputStream(revisionFile)) {
-            output.write(RUNELITE_JAR_REVISION.getBytes("UTF-8"));
-        }
+        copyAssetFile(context, "components/runelite/runelite-android.jar",
+                runeLiteDir.getAbsolutePath(), true);
+        if (!getRuneLiteAndroidJar().isFile())
+            throw new IOException("Failed to unpack the RuneLite Android shim");
     }
 
     /**
@@ -424,7 +387,7 @@ public final class Tools {
     public static void startRuneLite(final Activity activity, String runeLiteProfile) throws Throwable {
         ensureRuneLiteInstalled(activity);
         String runtimeName = getRuneLiteRuntimeName(activity);
-        // Official RuneLite release from bootstrap.json (downloaded/verified here), or the bundled jar.
+        // Latest official RuneLite release from bootstrap.json (downloaded/verified here).
         com.codyedwin.runelitemobile.runeliteupdate.RuneLiteBootstrap.LaunchPlan plan =
                 com.codyedwin.runelitemobile.runeliteupdate.RuneLiteUpdates.prepareLaunch(activity);
 
