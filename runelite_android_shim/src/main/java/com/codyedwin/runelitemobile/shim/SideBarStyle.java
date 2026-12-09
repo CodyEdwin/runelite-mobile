@@ -11,6 +11,7 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.event.KeyEvent;
+import java.lang.reflect.Field;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
@@ -48,6 +49,30 @@ final class SideBarStyle {
     }
 
     private SideBarStyle() {
+    }
+
+    /** RuneLite 1.13.10+ paints its own Sidebar; give it the old dark strip colours. */
+    static void applyNewSidebar(JComponent sidebar) {
+        if (Boolean.getBoolean("runelite.android.classicSidebar")) return;
+        try {
+            setColor(sidebar, "backgroundColor", STRIP);
+            setColor(sidebar, "contentAreaColor", STRIP);
+            setColor(sidebar, "overflowBackgroundColor", STRIP);
+            setColor(sidebar, "underlineColor", GOLD);
+            setColor(sidebar, "hoverColor", scale(GOLD, 0.12f));
+        } catch (Throwable t) {
+            System.err.println("SideBarStyle: new sidebar colours: " + t);
+        }
+        sidebar.setBackground(STRIP);
+        sidebar.setOpaque(true);
+        sidebar.repaint();
+        System.out.println("SideBarStyle: styled new sidebar " + sidebar.getClass().getName());
+    }
+
+    private static void setColor(Object target, String field, Color color) throws Exception {
+        Field f = target.getClass().getDeclaredField(field);
+        f.setAccessible(true);
+        f.set(target, color);
     }
 
     static void apply(JComponent sidebar) {

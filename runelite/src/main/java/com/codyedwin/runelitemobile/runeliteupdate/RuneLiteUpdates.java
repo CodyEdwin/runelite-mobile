@@ -55,7 +55,7 @@ public final class RuneLiteUpdates {
         UpdaterStatus.begin();
         try {
             RuneLiteBootstrap b = bootstrap(activity);
-            // This build only ever runs official RuneLite releases. Never the bundled copy.
+            // Latest official release. Never the bundled copy.
             b.setMode(RuneLiteBootstrap.MODE_OFFICIAL);
             UpdaterStatus.log("client mode latest official");
             try {

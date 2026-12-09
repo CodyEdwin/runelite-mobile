@@ -68,6 +68,10 @@ final class SidebarRefresher {
             // RuneLite 1.13.8 and older use a JTabbedPane sidebar with our custom stone tabs.
             if (sb.getClientProperty("JTabbedPane.leadingComponent") == null) SideBarStyle.apply(sb);
             if ((sTick % 15) == 0 && !Boolean.getBoolean("runelite.android.classicSidebar")) SideBarStyle.trimToolbar(sb);
+        } else if (sb != null && sb.getClientProperty("runelite.android.newSidebarStyled") == null) {
+            // RuneLite 1.13.10+ paints its own Sidebar and reads colours from private fields.
+            SideBarStyle.applyNewSidebar(sb);
+            sb.putClientProperty("runelite.android.newSidebarStyled", Boolean.TRUE);
         }
         if (sb != null) {
             // Opening/closing the sidebar resizes the whole window; repaint all of it a few times
