@@ -63,19 +63,35 @@ final class InputFocus {
 
     private static void onEvent(AWTEvent event) {
         if (event instanceof MouseEvent && event.getID() == MouseEvent.MOUSE_PRESSED) {
-            Component c = ((MouseEvent) event).getComponent();
+            MouseEvent me = (MouseEvent) event;
+            Component c = me.getComponent();
             if (c == null) return;
-            Component target = c;
+            // Cacio often delivers a click in a plugin panel to the scroll viewport or the
+            // panel itself, not to the text field under the finger. Resolve the real deepest
+            // component first so a text area can actually take focus.
+            Component hit = c;
+            if (c instanceof java.awt.Container) {
+                Component deep = SwingUtilities.getDeepestComponentAt(c, me.getX(), me.getY());
+                if (deep != null) hit = deep;
+            }
+            if (DEBUG && sLogged < 80 && SwingUtilities.getAncestorOfClass(javax.swing.JTabbedPane.class, hit) != null) {
+                sLogged++;
+                System.out.println("InputFocus: sidebar click " + hit.getClass().getName()
+                        + " from=" + c.getClass().getName()
+                        + " text=" + (hit instanceof javax.swing.text.JTextComponent)
+                        + " focusable=" + hit.isFocusable() + " enabled=" + hit.isEnabled()
+                        + " owner=" + KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner());
+            }
+            Component target = hit;
             while (target != null && !(target.isFocusable() && target.isShowing() && target.isEnabled())) {
                 if (target instanceof Window) break;
                 target = target.getParent();
             }
             if (target != null && !target.isFocusOwner()) {
-                // Swing components request focus themselves; AWT heavyweights (game canvas) don't.
-                if (c instanceof Canvas || KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() == null) {
-                    final Component t = target;
-                    SwingUtilities.invokeLater(t::requestFocus);
-                }
+                // Do not rely on the text UI: cacio can leave the game canvas as the focus
+                // owner, and then clicks in the plugin panels never move focus to text fields.
+                final Component t = target;
+                SwingUtilities.invokeLater(t::requestFocus);
             }
         } else if (event instanceof KeyEvent && DEBUG && sLogged < 40) {
             sLogged++;

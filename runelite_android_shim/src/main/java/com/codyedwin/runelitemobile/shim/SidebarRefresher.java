@@ -168,7 +168,9 @@ final class SidebarRefresher {
             }
             if (value instanceof JComponent) {
                 sSidebar = (JComponent) value;
-                System.out.println("SidebarRefresher: tracking " + sSidebar.getClass().getName());
+                System.out.println("SidebarRefresher: tracking " + sSidebar.getClass().getName()
+                        + " bounds=" + sSidebar.getBounds() + " visible=" + sSidebar.isVisible()
+                        + " children=" + sSidebar.getComponentCount());
             }
         } catch (Throwable ignored) {
         }

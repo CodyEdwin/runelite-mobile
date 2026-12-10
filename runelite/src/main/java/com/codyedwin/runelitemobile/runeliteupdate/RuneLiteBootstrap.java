@@ -435,6 +435,72 @@ public final class RuneLiteBootstrap {
         saveState(s);
     }
 
+    /** Stay on a specific official version (the original-sidebar 1.13.9 build). */
+    public synchronized void pin(String version) throws IOException {
+        State s = loadState();
+        s.mode = MODE_PREVIOUS;
+        s.previous = version;
+        s.attempts.remove(version);
+        saveState(s);
+    }
+
+    /**
+     * Install an official release described by a JSON asset (version + artifacts with URL, SHA-256
+     * and size). Used for 1.13.9, the last release with the old mobile sidebar, which the normal
+     * bootstrap no longer offers. Files already present and valid are reused.
+     */
+    public synchronized Manifest installManifest(String json, Progress progress) throws IOException {
+        JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+        String version = root.get("version").getAsString();
+        JsonArray artifacts = root.getAsJsonArray("artifacts");
+        if (artifacts == null || artifacts.size() == 0) throw new IOException("No artifacts for RuneLite " + version);
+
+        Manifest manifest = new Manifest();
+        manifest.version = version;
+        long total = 0;
+        for (JsonElement element : artifacts) {
+            JsonObject a = element.getAsJsonObject();
+            total += a.has("size") ? a.get("size").getAsLong() : 0;
+        }
+        UpdaterStatus.log("installing official RuneLite " + version + " (" + UpdaterStatus.bytes(total) + ")");
+        mkdirs(repoDir);
+
+        long done = 0;
+        for (JsonElement element : artifacts) {
+            JsonObject a = element.getAsJsonObject();
+            Artifact art = new Artifact();
+            art.name = a.get("name").getAsString();
+            art.hash = a.get("hash").getAsString().toLowerCase(Locale.ROOT);
+            art.size = a.has("size") ? a.get("size").getAsLong() : -1;
+            String path = a.get("path").getAsString();
+            checkName(art.name);
+            if (!path.startsWith("https://")) throw new IOException("refusing non-https artifact URL " + path);
+
+            File target = new File(repoDir, art.name);
+            if (!(target.isFile() && (art.size < 0 || target.length() == art.size) && art.hash.equals(sha256(target)))) {
+                final long base = done;
+                final long totalSize = total;
+                report(progress, "Downloading " + art.name, percent(done, total));
+                UpdaterStatus.log("downloading " + art.name + " (" + UpdaterStatus.bytes(art.size) + ") from " + UpdaterStatus.host(path));
+                downloadTo(path, target, art, (bytes) -> {
+                    report(progress, "Downloading " + art.name, percent(base + bytes, totalSize));
+                    UpdaterStatus.progress(art.name, "downloading " + art.name + " " + UpdaterStatus.bytes(bytes) + " / "
+                            + UpdaterStatus.bytes(art.size) + " (" + percent(base + bytes, totalSize) + "% total)");
+                });
+                UpdaterStatus.log(art.name + " downloaded, SHA-256 OK");
+            }
+            done += Math.max(art.size, 0);
+            manifest.classpath.add(art);
+        }
+
+        manifest.compatible = true;
+        manifest.installedAt = System.currentTimeMillis();
+        mkdirs(versionsDir);
+        writeAtomically(new File(versionsDir, safeName(version) + ".json"), GSON.toJson(manifest).getBytes(StandardCharsets.UTF_8));
+        UpdaterStatus.log("official RuneLite " + version + " installed");
+        return manifest;
+    }
+
     /* ---------------------------------------------------------------- helpers */
 
     /**

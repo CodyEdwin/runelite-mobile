@@ -80,6 +80,13 @@ final class TouchRouter extends java.awt.EventQueue {
             }
             Client client = client();
             Component canvas = client == null ? null : client.getCanvas();
+            Component hit = canvas == null ? null : swingHitAt(e);
+            if (hit != null && isInteractive(hit)) {
+                // Tapping a text box, button, spinner or slider must click it, not turn a
+                // slightly-moving finger into a scroll of the surrounding plugin panel.
+                mode = Mode.LEFT;
+                return left(e);
+            }
             javax.swing.JViewport port = canvas == null ? null : swingViewportAt(e);
             if (port != null) {
                 // Swing (sidebar icon strip, plugin panels): a swipe drags the list under the finger.
@@ -175,15 +182,30 @@ final class TouchRouter extends java.awt.EventQueue {
         return canvas.contains(p);
     }
 
-    /** The scrollable Swing viewport under the press (outside the game canvas), or null. */
-    private static javax.swing.JViewport swingViewportAt(MouseEvent e) {
+    /** Deepest Swing component under the pointer, regardless of which AWT component got the event. */
+    private static Component swingHitAt(MouseEvent e) {
         Component src = e.getComponent();
         if (src == null) return null;
         java.awt.Window w = src instanceof java.awt.Window ? (java.awt.Window) src
                 : javax.swing.SwingUtilities.getWindowAncestor(src);
         if (w == null) return null;
         java.awt.Point p = javax.swing.SwingUtilities.convertPoint(src, e.getPoint(), w);
-        Component hit = javax.swing.SwingUtilities.getDeepestComponentAt(w, p.x, p.y);
+        return javax.swing.SwingUtilities.getDeepestComponentAt(w, p.x, p.y);
+    }
+
+    /** Controls that should receive a click/drag instead of the swipe-to-scroll gesture. */
+    private static boolean isInteractive(Component c) {
+        return c instanceof javax.swing.text.JTextComponent
+                || c instanceof javax.swing.AbstractButton
+                || c instanceof javax.swing.JComboBox
+                || c instanceof javax.swing.JSpinner
+                || c instanceof javax.swing.JSlider;
+    }
+
+    /** The scrollable Swing viewport under the press (outside the game canvas), or null. */
+    private static javax.swing.JViewport swingViewportAt(MouseEvent e) {
+        Component hit = swingHitAt(e);
+        if (hit == null) return null;
         Client client = client();
         Component canvas = client == null ? null : client.getCanvas();
         for (Component c = hit; c != null; c = c.getParent()) {

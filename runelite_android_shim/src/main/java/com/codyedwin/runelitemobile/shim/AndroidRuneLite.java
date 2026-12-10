@@ -26,6 +26,7 @@ public final class AndroidRuneLite {
 
     public static void main(String[] args) throws Throwable {
         System.setProperty(ANDROID_PROPERTY, "true");
+        LogTee.install();
         fixPluginHubVersion();
         // Swing's per-window BufferStrategy painting assumes the window system keeps window contents
         // and only repaints damaged areas; on the cacio screen that lost sidebar/panel contents.

@@ -1,7 +1,11 @@
 package com.codyedwin.runelitemobile.runeliteupdate;
 
+import android.os.Environment;
 import android.util.Log;
 
+import java.io.File;
+import java.io.FileWriter;
+import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -24,6 +28,8 @@ public final class UpdaterStatus {
     private static volatile Sink sink;
     private static volatile long lastProgressLine;
     private static volatile String lastProgressKey;
+    private static PrintWriter fileLog;
+    private static boolean fileLogTried;
 
     private UpdaterStatus() {
     }
@@ -47,6 +53,7 @@ public final class UpdaterStatus {
         synchronized (LINES) {
             LINES.add(stamp + " Updater: " + msg);
             while (LINES.size() > MAX_LINES) LINES.remove(0);
+            writeFile(stamp + " Updater: " + msg);
         }
         Sink s = sink;
         if (s != null) {
@@ -77,6 +84,21 @@ public final class UpdaterStatus {
                 }
             }
         }
+    }
+
+    /** Keep the launcher-side log where it can be read with a file manager / from Termux. */
+    private static void writeFile(String line) {
+        if (!fileLogTried) {
+            fileLogTried = true;
+            try {
+                File dir = new File(Environment.getExternalStorageDirectory(), "RuneLite");
+                if (!dir.isDirectory() && !dir.mkdirs()) return;
+                fileLog = new PrintWriter(new FileWriter(new File(dir, "updaterlog.txt"), true), true);
+            } catch (Throwable ignored) {
+                fileLog = null;
+            }
+        }
+        if (fileLog != null) fileLog.println(line);
     }
 
     public static ArrayList<String> snapshot() {

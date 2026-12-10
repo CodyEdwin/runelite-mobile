@@ -55,7 +55,75 @@ public final class RuneLiteUpdates {
         UpdaterStatus.begin();
         try {
             RuneLiteBootstrap b = bootstrap(activity);
-            // Latest official release. Never the bundled copy.
+
+            // RuneLite 1.13.10 replaced the Sidebar and broke the custom plugin stack
+            // (zero-size sidebar, ClientToolbar NPE, missing gameval classes, lambda
+            // failures). Use the last official release with the old sidebar, so the
+            // original UI works exactly. This is still an official client, never the
+            // bundled copy. The 1.13.9 jars are downloaded from repo.runelite.net on
+            // first use; the normal bootstrap only carries the latest release.
+            RuneLiteBootstrap.Manifest old = b.loadManifest("1.13.9");
+            boolean oldBroken = old == null || !old.compatible;
+            if (!oldBroken)
+            {
+                // Older 1.13.9 installs used RuneLite's "runtime" API jar, which has no
+                // gameval classes (VarbitID etc.), so several plugins failed to load.
+                // Our asset uses the full runelite-api jar; reinstall when it is missing.
+                boolean hasFullApi = false;
+                for (RuneLiteBootstrap.Artifact artifact : old.classpath)
+                {
+                    if ("runelite-api-1.13.9.jar".equals(artifact.name))
+                    {
+                        hasFullApi = true;
+                        break;
+                    }
+                }
+                oldBroken = !hasFullApi;
+            }
+            if (!oldBroken)
+            {
+                try
+                {
+                    oldBroken = b.verifyFiles(old, true) != null;
+                }
+                catch (Exception e)
+                {
+                    oldBroken = true;
+                }
+            }
+            if (oldBroken)
+            {
+                try (InputStream in = activity.getAssets().open("runelite-update/1.13.9.json"))
+                {
+                    UpdaterStatus.log("installing the official 1.13.9 client for the original mobile sidebar");
+                    old = b.installManifest(Tools.read(in), (msg, pct) ->
+                            ProgressLayout.setProgress(ProgressLayout.DOWNLOAD_RUNELITE, pct, msg));
+                }
+                catch (Exception e)
+                {
+                    Log.w(TAG, "Could not install RuneLite 1.13.9", e);
+                    UpdaterStatus.log("couldn't install RuneLite 1.13.9 (" + UpdaterStatus.reason(e) + ")");
+                    toast(activity, "Couldn't install the original-sidebar RuneLite 1.13.9: " + e.getMessage());
+                    old = null;
+                }
+                finally
+                {
+                    ProgressLayout.clearProgress(ProgressLayout.DOWNLOAD_RUNELITE);
+                }
+            }
+            if (old != null && old.compatible)
+            {
+                b.pin("1.13.9");
+                RuneLiteBootstrap.LaunchPlan oldPlan = b.planLaunch(null);
+                if (!oldPlan.isBundled())
+                {
+                    UpdaterStatus.log("using official RuneLite 1.13.9 for the original mobile sidebar");
+                    Log.i(TAG, "Launching RuneLite 1.13.9 (official, original sidebar)");
+                    return oldPlan;
+                }
+            }
+
+            // No usable 1.13.9: use the latest official release. Never the bundled copy.
             b.setMode(RuneLiteBootstrap.MODE_OFFICIAL);
             UpdaterStatus.log("client mode latest official");
             try {

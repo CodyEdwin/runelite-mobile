@@ -66,7 +66,9 @@ final class SideBarStyle {
         sidebar.setBackground(STRIP);
         sidebar.setOpaque(true);
         sidebar.repaint();
-        System.out.println("SideBarStyle: styled new sidebar " + sidebar.getClass().getName());
+        System.out.println("SideBarStyle: styled new sidebar " + sidebar.getClass().getName()
+                + " bounds=" + sidebar.getBounds() + " visible=" + sidebar.isVisible()
+                + " bg=" + sidebar.getBackground());
     }
 
     private static void setColor(Object target, String field, Color color) throws Exception {

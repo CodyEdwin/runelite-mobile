@@ -412,7 +412,7 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 args.add("-Drunelite.android.perflog=true");
                 // Identifies the build in latestlog.txt ("Java arguments:" + the canvas banner), so a
                 // captured log always says which APK actually ran.
-                args.add("-Drunelite.android.buildtag=latest-1.13.10-sidebar");
+                args.add("-Drunelite.android.buildtag=text-input-fix");
                 addHubPluginArgs(args);
                 if (androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
                         .getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_TOUCH_MODE, false)) {
