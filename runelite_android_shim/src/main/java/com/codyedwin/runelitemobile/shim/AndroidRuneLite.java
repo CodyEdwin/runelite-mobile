@@ -27,6 +27,9 @@ public final class AndroidRuneLite {
     public static void main(String[] args) throws Throwable {
         System.setProperty(ANDROID_PROPERTY, "true");
         LogTee.install();
+        // Rebuild the JVM trust store before anything can open a TLS connection. Game updates
+        // rotate Jagex/RuneLite certificates and the downloaded runtime's cacerts is frozen.
+        TrustStore.install();
         fixPluginHubVersion();
         // Swing's per-window BufferStrategy painting assumes the window system keeps window contents
         // and only repaints damaged areas; on the cacio screen that lost sidebar/panel contents.

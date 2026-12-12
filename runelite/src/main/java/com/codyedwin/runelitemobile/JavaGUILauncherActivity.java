@@ -412,7 +412,7 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 args.add("-Drunelite.android.perflog=true");
                 // Identifies the build in latestlog.txt ("Java arguments:" + the canvas banner), so a
                 // captured log always says which APK actually ran.
-                args.add("-Drunelite.android.buildtag=text-input-fix");
+                args.add("-Drunelite.android.buildtag=truststore-autoupdate");
                 addHubPluginArgs(args);
                 if (androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
                         .getBoolean(LauncherPreferences.PREF_KEY_RUNELITE_TOUCH_MODE, false)) {
@@ -452,6 +452,12 @@ public class JavaGUILauncherActivity extends BaseActivity implements View.OnTouc
                 }
                 // Keep RuneLite's ~/.runelite inside its own instance directory
                 args.add("-Duser.home=" + Tools.getRuneLiteDir().getAbsolutePath());
+                // The shim merges this bundle into the JVM trust store before RuneLite starts, so
+                // game updates that rotate Jagex/RuneLite certificates keep working.
+                File caBundle = CaBundle.ensure(this);
+                if (caBundle != null) {
+                    args.add("-Drunelite.android.caBundle=" + caBundle.getAbsolutePath());
+                }
                 String clientJars = clientClasspath;
                 java.util.ArrayList<String> extraArgs = getIntent().getStringArrayListExtra(EXTRA_RUNELITE_JVM_ARGS);
                 if (extraArgs != null) args.addAll(extraArgs);

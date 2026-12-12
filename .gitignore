@@ -34,6 +34,8 @@ hs_err_pid*.log
 *.p12
 *.pfx
 *.pem
+# The Mozilla CA bundle is a shipped asset, not a local secret.
+!runelite/src/main/assets/components/certs/cacert.pem
 .env
 .env.*
 google-services.json
