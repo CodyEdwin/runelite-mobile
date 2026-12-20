@@ -78,6 +78,12 @@ changes.**
 
 ## Plugin sources (not all in this repo)
 
+- Quest Cape Planner — canonical source lives in `CodyEdwin/quest-cape-planner`,
+  `runelite-plugin/` (Java, JDK 17, no @Subscribe). `runelite-plugin/build.sh` compiles the
+  shared planner core + plugin against official RuneLite 1.13.9 (`runelite.jar`), bundles
+  JetBrainsMono Nerd Font Regular/Bold + OFL.txt and emits `build/questcapeplanner.jar`; copy
+  that to `release-plugins/` and publish with `scripts/publish_custom_plugins.sh`. Profiles
+  persist in `~/.runelite/questcape-planner/profiles.json` (same schema as the Android app).
 - `plugin-src/hiddenexamine/` — snapshot of the only copy of the Hidden Examine source.
 - Music player — `runelite-automation` repo, `origin/master`, `musicplayer/`.
 - Mobile Menus — `runelite-automation`, `origin/main`, `mobilemenus/`.

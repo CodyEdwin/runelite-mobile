@@ -4,6 +4,9 @@ Continuity copies of plugin sources that were only present in the ephemeral Term
 (`/tmp/opencode`). These are **not** the canonical build projects:
 
 - `hiddenexamine/` — source for `release-plugins/hiddenexamine.jar`. This was the only copy.
+- Quest Cape Planner — canonical source is in `CodyEdwin/quest-cape-planner` (`runelite-plugin/`),
+  built with `runelite-plugin/build.sh` against RuneLite 1.13.9 and shipped as
+  `release-plugins/questcapeplanner.jar`; bundles JetBrainsMono Nerd Font (OFL).
 - Music player — `runelite-automation` repo, branch `origin/master`, module `musicplayer/`.
 - Mobile Menus — `runelite-automation` repo, branch `origin/main`, module `mobilemenus/`.
 - Player/Pet Hider, Sailing Camera, UI Scale — `runelite-automation`, `origin/main`.
