@@ -82,8 +82,13 @@ changes.**
   `runelite-plugin/` (Java, JDK 17, no @Subscribe). `runelite-plugin/build.sh` compiles the
   shared planner core + plugin against official RuneLite 1.13.9 (`runelite.jar`), bundles
   JetBrainsMono Nerd Font Regular/Bold + OFL.txt and emits `build/questcapeplanner.jar`; copy
-  that to `release-plugins/` and publish with `scripts/publish_custom_plugins.sh`. Profiles
-  persist in `~/.runelite/questcape-planner/profiles.json` (same schema as the Android app).
+  that to `release-plugins/` and publish with `scripts/publish_custom_plugins.sh`.
+  No profiles or hiscores lookups: the plugin reads the logged-in character's live levels/XP
+  and quest points (manual EventBus consumers for GameStateChanged/StatChanged/PlayerSpawned/
+  GameTick), auto-records a baseline per character in
+  `~/.runelite/questcape-planner/characters.json`, counts every level gained since that
+  baseline toward progress and auto-ticks checklist steps from live levels. The old
+  `profiles.json` from the first plugin build is unused.
 - `plugin-src/hiddenexamine/` — snapshot of the only copy of the Hidden Examine source.
 - Music player — `runelite-automation` repo, `origin/master`, `musicplayer/`.
 - Mobile Menus — `runelite-automation`, `origin/main`, `mobilemenus/`.
