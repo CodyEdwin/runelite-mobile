@@ -89,6 +89,16 @@ changes.**
   `~/.runelite/questcape-planner/characters.json`, counts every level gained since that
   baseline toward progress and auto-ticks checklist steps from live levels. The old
   `profiles.json` from the first plugin build is unused.
+- CPU View Distance plugin (`cpudrawdistance.jar`) — source in this repo at
+  `plugin-src/cpudrawdistance/` (`build.sh` / `test.sh`, JDK 17, reflection-only scene hooks,
+  no `@Subscribe`). Overrides the software (non-GPU) CPU draw distance via the client's own
+  `eu.pf(scene, distance)` setter for the top-level scene (`eu.bb`), raises expanded map
+  loading (`Client.setExpandedMapLoading`) to cover the distance, range 25-90 tiles (default
+  90), with an "Extend CPU draw distance" config toggle and an F9 hotkey. Confirms the applied
+  value on the next tick and backs off with a chat warning if another plugin (e.g. the
+  installed `mapdistance.jar`) overwrites it. Restores the captured scene distance and expanded
+  map loading on toggle-off/shutdown. Build, copy `build/cpudrawdistance.jar` to
+  `release-plugins/`, and publish with `scripts/publish_custom_plugins.sh`.
 - `plugin-src/hiddenexamine/` — snapshot of the only copy of the Hidden Examine source.
 - Music player — `runelite-automation` repo, `origin/master`, `musicplayer/`.
 - Mobile Menus — `runelite-automation`, `origin/main`, `mobilemenus/`.
