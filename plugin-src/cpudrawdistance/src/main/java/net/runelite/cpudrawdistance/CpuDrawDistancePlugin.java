@@ -1,11 +1,17 @@
 package net.runelite.cpudrawdistance;
 
 import com.google.inject.Provides;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.event.KeyEvent;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import javax.inject.Inject;
+import javax.swing.SwingUtilities;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
@@ -23,6 +29,8 @@ import net.runelite.client.input.KeyListener;
 import net.runelite.client.input.KeyManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.NavigationButton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -78,8 +86,13 @@ public class CpuDrawDistancePlugin extends Plugin
 	@Inject
 	private KeyManager keyManager;
 
+	@Inject
+	private ClientToolbar clientToolbar;
+
 	private final List<EventBus.Subscriber> subscriptions = new ArrayList<>();
 	private volatile boolean pluginActive;
+	private volatile CpuDrawDistancePanel panel;
+	private NavigationButton navButton;
 
 	// All fields below are only read or written on the client thread.
 	private Scene trackedScene;
@@ -93,8 +106,74 @@ public class CpuDrawDistancePlugin extends Plugin
 	private int originalExpandedChunks = -1;
 	private int appliedExpandedChunks = -1;
 	private boolean externalControlDetected;
+	private boolean conflictWarned;
+	private boolean lastGpuActive;
+	private int previewDistance = -1;
 	private int ticks;
 	private boolean unsupportedLogged;
+
+	private final CpuDrawDistancePanel.Listener panelListener = new CpuDrawDistancePanel.Listener()
+	{
+		@Override
+		public void onEnabledChanged(final boolean enabled)
+		{
+			clientThread.invokeLater(new Runnable()
+			{
+				@Override
+				public void run()
+				{
+					if (!pluginActive)
+					{
+						return;
+					}
+					externalControlDetected = false;
+					previewDistance = -1;
+					configManager.setConfiguration(CpuDrawDistanceConfig.GROUP, "enabled", enabled);
+					syncNow();
+					notifyPanelState();
+				}
+			});
+		}
+
+		@Override
+		public void onDistancePreview(final int distance)
+		{
+			clientThread.invokeLater(new Runnable()
+			{
+				@Override
+				public void run()
+				{
+					if (!pluginActive || !config.enabled())
+					{
+						return;
+					}
+					previewDistance = CpuSceneDistance.clamp(distance);
+					syncNow();
+				}
+			});
+		}
+
+		@Override
+		public void onDistanceCommitted(final int distance)
+		{
+			clientThread.invokeLater(new Runnable()
+			{
+				@Override
+				public void run()
+				{
+					if (!pluginActive)
+					{
+						return;
+					}
+					previewDistance = -1;
+					externalControlDetected = false;
+					configManager.setConfiguration(CpuDrawDistanceConfig.GROUP, "distance", CpuSceneDistance.clamp(distance));
+					syncNow();
+					notifyPanelState();
+				}
+			});
+		}
+	};
 
 	private final KeyListener toggleKeyListener = new KeyListener()
 	{
@@ -146,6 +225,7 @@ public class CpuDrawDistancePlugin extends Plugin
 	protected void startUp()
 	{
 		pluginActive = true;
+		lastGpuActive = client.isGpu();
 
 		subscriptions.add(eventBus.register(GameStateChanged.class, new Consumer<GameStateChanged>()
 		{
@@ -201,6 +281,7 @@ public class CpuDrawDistancePlugin extends Plugin
 					return;
 				}
 				final boolean retry = "enabled".equals(event.getKey()) || "distance".equals(event.getKey());
+				final boolean refreshPanel = retry || "toggleKey".equals(event.getKey());
 				// Applying the scene distance must happen on the client thread.
 				clientThread.invokeLater(new Runnable()
 				{
@@ -212,8 +293,13 @@ public class CpuDrawDistancePlugin extends Plugin
 							if (retry)
 							{
 								externalControlDetected = false;
+								previewDistance = -1;
 							}
 							syncNow();
+							if (refreshPanel)
+							{
+								notifyPanelState();
+							}
 						}
 					}
 				});
@@ -221,6 +307,17 @@ public class CpuDrawDistancePlugin extends Plugin
 		}, 0));
 
 		keyManager.registerKeyListener(toggleKeyListener);
+
+		CpuDrawDistancePanel newPanel = new CpuDrawDistancePanel(panelListener, config.enabled(),
+			CpuSceneDistance.clamp(config.distance()), keybindText(config.toggleKey()), lastGpuActive);
+		panel = newPanel;
+		navButton = NavigationButton.builder()
+			.tooltip("CPU View Distance")
+			.icon(navIcon())
+			.priority(6)
+			.panel(newPanel)
+			.build();
+		clientToolbar.addNavigation(navButton);
 
 		// If the plugin is hot-loaded while already logged in, apply immediately.
 		clientThread.invokeLater(new Runnable()
@@ -234,6 +331,8 @@ public class CpuDrawDistancePlugin extends Plugin
 				}
 			}
 		});
+		log.info("CPU View Distance started (enabled: {}, distance: {} tiles)",
+			config.enabled(), CpuSceneDistance.clamp(config.distance()));
 	}
 
 	@Override
@@ -246,6 +345,18 @@ public class CpuDrawDistancePlugin extends Plugin
 			eventBus.unregister(subscription);
 		}
 		subscriptions.clear();
+
+		if (navButton != null)
+		{
+			clientToolbar.removeNavigation(navButton);
+			navButton = null;
+		}
+		CpuDrawDistancePanel oldPanel = panel;
+		panel = null;
+		if (oldPanel != null)
+		{
+			oldPanel.dispose();
+		}
 
 		// Put the scene's normal CPU draw distance back before the plugin goes away.
 		clientThread.invokeLater(new Runnable()
@@ -265,6 +376,7 @@ public class CpuDrawDistancePlugin extends Plugin
 	private void toggleWithHotkey()
 	{
 		boolean enable = !config.enabled();
+		previewDistance = -1;
 		configManager.setConfiguration(CpuDrawDistanceConfig.GROUP, "enabled", enable);
 		if (enable)
 		{
@@ -290,6 +402,7 @@ public class CpuDrawDistancePlugin extends Plugin
 			message = "<col=ffb000>CPU view distance:</col> OFF (restored " + restored + ")";
 		}
 		client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", message, null);
+		notifyPanelState();
 	}
 
 	private Scene currentScene()
@@ -312,6 +425,19 @@ public class CpuDrawDistancePlugin extends Plugin
 		{
 			return;
 		}
+		final boolean gpu = client.isGpu();
+		if (gpu != lastGpuActive)
+		{
+			lastGpuActive = gpu;
+			if (gpu)
+			{
+				// The GPU renderer ignores the CPU distance and other CPU plugins idle.
+				externalControlDetected = false;
+				conflictWarned = false;
+				previewDistance = -1;
+			}
+			notifyPanelState();
+		}
 		final boolean enabled = config.enabled();
 		Scene scene = currentScene();
 
@@ -320,7 +446,9 @@ public class CpuDrawDistancePlugin extends Plugin
 			resetSceneState();
 			if (!enabled)
 			{
+				previewDistance = -1;
 				externalControlDetected = false;
+				conflictWarned = false;
 				restoreExpandedMapLoading();
 			}
 			return;
@@ -386,6 +514,7 @@ public class CpuDrawDistancePlugin extends Plugin
 
 		if (!enabled)
 		{
+			previewDistance = -1;
 			if (overrideApplied)
 			{
 				if (originalDistance >= 0 && current == appliedDistance && current != originalDistance)
@@ -405,6 +534,7 @@ public class CpuDrawDistancePlugin extends Plugin
 			}
 			restoreExpandedMapLoading();
 			externalControlDetected = false;
+			conflictWarned = false;
 			// Track the currently active normal distance for the next enable.
 			try
 			{
@@ -422,7 +552,7 @@ public class CpuDrawDistancePlugin extends Plugin
 			return;
 		}
 
-		final int desired = CpuSceneDistance.clamp(config.distance());
+		final int desired = CpuSceneDistance.clamp(previewDistance >= 0 ? previewDistance : config.distance());
 
 		if (!overrideApplied)
 		{
@@ -458,6 +588,7 @@ public class CpuDrawDistancePlugin extends Plugin
 				return;
 			}
 			confirmed = true;
+			conflictWarned = false;
 		}
 		else if (current != appliedDistance)
 		{
@@ -499,7 +630,10 @@ public class CpuDrawDistancePlugin extends Plugin
 			}
 		}
 
-		ensureExpandedMapLoading(desired);
+		if (previewDistance < 0)
+		{
+			ensureExpandedMapLoading(desired);
+		}
 	}
 
 	/**
@@ -512,15 +646,21 @@ public class CpuDrawDistancePlugin extends Plugin
 		overrideApplied = false;
 		appliedDistance = -1;
 		confirmed = false;
+		previewDistance = -1;
 		restoreExpandedMapLoading();
-		log.warn("CPU draw distance was changed by another controller (wanted {} tiles, found {}); backing off. "
-			+ "Disable the other draw-distance plugin, then re-toggle CPU View Distance.", wanted, actual);
-		if (client.getGameState() == GameState.LOGGED_IN)
+		if (!conflictWarned)
 		{
-			client.addChatMessage(ChatMessageType.GAMEMESSAGE, "",
-				"<col=ffb000>CPU view distance:</col> another plugin is controlling the draw distance; backing off. "
-					+ "Disable it, then toggle CPU View Distance (F9) to retry.", null);
+			conflictWarned = true;
+			log.warn("CPU draw distance was changed by another controller (wanted {} tiles, found {}); backing off. "
+				+ "Disable the other draw-distance plugin, then re-toggle CPU View Distance.", wanted, actual);
+			if (client.getGameState() == GameState.LOGGED_IN)
+			{
+				client.addChatMessage(ChatMessageType.GAMEMESSAGE, "",
+					"<col=ffb000>CPU view distance:</col> another plugin is controlling the draw distance; backing off. "
+						+ "Disable it, then toggle CPU View Distance (F9) to retry.", null);
+			}
 		}
+		notifyPanelState();
 	}
 
 	/**
@@ -622,7 +762,70 @@ public class CpuDrawDistancePlugin extends Plugin
 		}
 		restoreExpandedMapLoading();
 		resetSceneState();
+		previewDistance = -1;
 		externalControlDetected = false;
+		conflictWarned = false;
+	}
+
+	/** Pushes the committed config/conflict state to the sidebar panel on the EDT. */
+	private void notifyPanelState()
+	{
+		final CpuDrawDistancePanel target = panel;
+		if (target == null)
+		{
+			return;
+		}
+		final boolean enabled = config.enabled();
+		final int distance = CpuSceneDistance.clamp(config.distance());
+		final String keybind = keybindText(config.toggleKey());
+		final boolean conflict = externalControlDetected;
+		final boolean gpu = client.isGpu();
+		SwingUtilities.invokeLater(new Runnable()
+		{
+			@Override
+			public void run()
+			{
+				if (panel == target)
+				{
+					target.updateState(enabled, distance, keybind, conflict, gpu);
+				}
+			}
+		});
+	}
+
+	private static String keybindText(Keybind keybind)
+	{
+		if (keybind == null || keybind.equals(Keybind.NOT_SET))
+		{
+			return "none";
+		}
+		return keybind.toString();
+	}
+
+	/** Small sidebar tab icon: a view circle with a centre dot and range ticks. */
+	static BufferedImage navIcon()
+	{
+		BufferedImage image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = image.createGraphics();
+		try
+		{
+			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			Color accent = new Color(0xFF, 0x98, 0x1F);
+			g.setColor(accent);
+			g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+			g.drawOval(2, 2, 11, 11);
+			g.drawLine(8, 0, 8, 2);
+			g.drawLine(8, 13, 8, 15);
+			g.drawLine(0, 8, 2, 8);
+			g.drawLine(13, 8, 15, 8);
+			g.setColor(new Color(0xFF, 0xD2, 0x8F));
+			g.fillOval(6, 6, 4, 4);
+		}
+		finally
+		{
+			g.dispose();
+		}
+		return image;
 	}
 
 	private void resetSceneState()

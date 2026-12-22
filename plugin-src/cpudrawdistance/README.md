@@ -20,9 +20,17 @@ RuneLite 1.13.x and shipped in `runelite-mobile`'s `custom-plugins` release as
   (50 tiles → 1 chunk, 67 → 3, 73 → 4, 88+ → 5), reloading the scene once when it grows. Both
   the expanded loading and the scene distance are restored to their captured originals when
   disabled or shut down.
+- **Sidebar panel:** the *CPU View Distance* tab in RuneLite's sidebar has a large 25–90
+  tile slider with live preview while dragging and a 300 ms debounce before committing, a big
+  tile readout, −5/+5 step buttons, an on/off button, map-loading status text (`Map loading:
+  +5 chunks`), a hotkey hint, a `BLOCKED` warning when another plugin is overriding the draw
+  distance, and a `GPU` status when the GPU renderer is active (value saved for software
+  mode). It stays in sync with the config panel and F9 toggle, and the tab is shown while the
+  plugin is enabled in RuneLite's plugin list.
 - **Toggleable:**
   - Config checkbox **Extend CPU draw distance** (default on) — turning it off restores the
     original draw distance for the scene immediately.
+  - Sidebar panel button **On - tap to turn off** / **Off - tap to turn on**.
   - Hotkey **F9** by default (configurable under *Toggle hotkey*) — flips the checkbox and
     prints a chat message: `CPU view distance: ON (90 tiles)` / `OFF (restored 25 tiles)`.
   - Disabling the plugin in RuneLite's plugin list / shutting down the client restores the
@@ -63,11 +71,13 @@ cd runelite-mobile/plugin-src/cpudrawdistance
 ./test.sh      # build + standalone self-test
 ```
 
-Self-test groups (8): `@PluginDescriptor`, config group/defaults/range/hotkey, 25–90 clamping,
+Self-test groups (9): `@PluginDescriptor`, config group/defaults/range/hotkey, 25–90 clamping,
 expanded map-loading chunk math (`0..5` chunks plus `Client.get/setExpandedMapLoading` API),
 resolving the scene hooks on the runtime jar (`eu.bb`, static `eu.pf(eu, int)`), a reflective
-scene bridge test, a JVM state-machine test (apply → confirm → expand/reload → disable restore
-→ conflict back-off → shutdown restore), and hot-load safety (no `@Subscribe` methods).
+scene bridge test, a JVM state-machine test (apply → confirm → expand/reload → slider preview
+without map changes → commit → disable restore → conflict back-off → shutdown restore), sidebar
+icon/chunk-summary checks (Swing panel construction runs when a font backend exists; skipped
+gracefully on the font-less build host), and hot-load safety (no `@Subscribe` methods).
 
 > Rendering can't be visually exercised on the headless build host; verification is
 > compilation against the real runtime jars, hook resolution on the actual `eu` class, and the
@@ -90,8 +100,8 @@ scene bridge test, a JVM state-machine test (apply → confirm → expand/reload
 
 - Software renderer only (non-GPU). The GPU plugin has its own *Draw distance* setting and
   expanded map loading; CPU View Distance leaves map loading alone while GPU mode is active.
-  If GPU mode is active, setting the CPU distance has no visual effect until the software
-  renderer is used.
+  If GPU mode is active, the sidebar shows a `GPU` pill and notes the value applies in software
+  mode; the setting is saved for when the software renderer is used.
 - Maximum is 90 tiles because that is the client's own CPU clamp (the top-level scene is
   184×184 = radius 92); RuneLite caps extended map loading at 5 extra chunks (88 tiles loaded).
   Higher CPU draw distances cost more CPU/FPS, especially on phones.

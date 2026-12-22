@@ -4,7 +4,12 @@ import java.awt.event.KeyEvent;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.awt.image.BufferedImage;
 import java.lang.reflect.Proxy;
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JSlider;
+import javax.swing.SwingUtilities;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.WorldView;
@@ -35,6 +40,7 @@ public final class PluginSelfTest
 		testSceneHooks();
 		testFakeSceneApply();
 		testStateMachine();
+		testPanelAndIcon();
 		testHotLoadSafety();
 		System.out.println("PluginSelfTest: " + passed + " groups passed");
 	}
@@ -230,12 +236,28 @@ public final class PluginSelfTest
 		sync.invoke(plugin);
 		check(expanded[0] == 5 && reloads[0] == 1, "existing map loading needs no extra reload");
 
+		// Slider preview changes only the scene distance; map loading waits for commit.
+		setField(plugin, "previewDistance", 60);
+		sync.invoke(plugin);
+		check(reloaded.bb == 60, "preview should apply 60 tiles");
+		sync.invoke(plugin);
+		check(expanded[0] == 5 && reloads[0] == 1, "preview must not change map loading");
+		setField(plugin, "previewDistance", -1);
+		cfg.distance = 60;
+		sync.invoke(plugin);
+		check(expanded[0] == 2 && reloads[0] == 1, "commit should shrink map loading to 2 chunks without reload");
+		cfg.distance = 90;
+		sync.invoke(plugin);
+		check(reloaded.bb == 90, "setting distance back to 90 applies");
+		sync.invoke(plugin);
+		check(expanded[0] == 5 && reloads[0] == 2, "raising map loading back to 5 reloads once");
+
 		// Disabling restores the original scene distance and map loading.
 		cfg.enabled = false;
 		sync.invoke(plugin);
 		check(reloaded.bb == 25, "disable should restore original 25 tiles");
 		check(expanded[0] == 0, "disable should restore original map loading");
-		check(reloads[0] == 2, "disabling should reload to drop extra map chunks");
+		check(reloads[0] == 3, "disabling should reload to drop extra map chunks");
 
 		// Conflict: another controller overwrites the value before confirmation.
 		cfg.enabled = true;
@@ -266,7 +288,7 @@ public final class PluginSelfTest
 		check(reloaded.bb == 50, "retry applies the new distance");
 		sync.invoke(plugin);
 		check(expanded[0] == 1, "50 tiles should request 1 extra map chunk");
-		check(reloads[0] == 3, "expanding map chunks should reload once");
+		check(reloads[0] == 4, "expanding map chunks should reload once");
 
 		// Shutdown restores both the scene distance and map loading.
 		Method restore = CpuDrawDistancePlugin.class.getDeclaredMethod("restoreOnShutdown");
@@ -277,6 +299,151 @@ public final class PluginSelfTest
 
 		passed++;
 		System.out.println("  state machine OK: apply/confirm/expand/restore/conflict-backoff");
+	}
+
+	private static void testPanelAndIcon() throws Exception
+	{
+		BufferedImage icon = CpuDrawDistancePlugin.navIcon();
+		check(icon.getWidth() == 16 && icon.getHeight() == 16, "nav icon should be 16x16");
+		check(icon.getRGB(8, 8) != 0, "nav icon center should be painted");
+		check("No extra map loading needed".equals(CpuDrawDistancePanel.chunkSummary(25)), "25 tile summary");
+		check("Map loading: +1 chunk".equals(CpuDrawDistancePanel.chunkSummary(50)), "50 tile summary");
+		check("Map loading: +2 chunks".equals(CpuDrawDistancePanel.chunkSummary(60)), "60 tile summary");
+		check("Map loading: +5 chunks".equals(CpuDrawDistancePanel.chunkSummary(90)), "90 tile summary");
+
+		final Throwable[] failure = new Throwable[1];
+		SwingUtilities.invokeAndWait(new Runnable()
+		{
+			@Override
+			public void run()
+			{
+				try
+				{
+					runPanelTest();
+				}
+				catch (Throwable t)
+				{
+					failure[0] = t;
+				}
+			}
+		});
+		if (failure[0] != null)
+		{
+			if (isFontBackendUnavailable(failure[0]))
+			{
+				passed++;
+				System.out.println("  panel icon/summary OK; Swing construction skipped (no fontconfig on build host)");
+				return;
+			}
+			throw new AssertionError("panel test failed", failure[0]);
+		}
+		passed++;
+		System.out.println("  panel OK: slider preview/commit, toggle button, nav icon");
+	}
+
+	private static boolean isFontBackendUnavailable(Throwable failure)
+	{
+		for (Throwable t = failure; t != null; t = t.getCause())
+		{
+			String message = t.getMessage();
+			if (message != null && (message.contains("Fontconfig head is null") || message.contains("fonts configuration")))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static void runPanelTest() throws Exception
+	{
+		final int[] preview = { -1 };
+		final int[] committed = { -1 };
+		final boolean[] enabledCalls = { true };
+		CpuDrawDistancePanel.Listener listener = new CpuDrawDistancePanel.Listener()
+		{
+			@Override
+			public void onEnabledChanged(boolean enabled)
+			{
+				enabledCalls[0] = enabled;
+			}
+
+			@Override
+			public void onDistancePreview(int distance)
+			{
+				preview[0] = distance;
+			}
+
+			@Override
+			public void onDistanceCommitted(int distance)
+			{
+				committed[0] = distance;
+			}
+		};
+		CpuDrawDistancePanel panel = new CpuDrawDistancePanel(listener, true, 90, "F9", false);
+		JSlider slider = (JSlider) getField(panel, "slider");
+		JLabel valueLabel = (JLabel) getField(panel, "valueLabel");
+		JLabel statusLine = (JLabel) getField(panel, "statusLine");
+		JButton toggle = (JButton) getField(panel, "toggleButton");
+		PillProbe pill = new PillProbe((JLabel) getField(panel, "statusPill"));
+
+		check(slider.getMinimum() == 25 && slider.getMaximum() == 90, "slider range 25..90");
+		check(slider.getValue() == 90, "slider starts at configured distance");
+		check("90".equals(valueLabel.getText()), "value readout starts at 90");
+		check("ON".equals(pill.text()), "enabled state shows ON");
+
+		panel.updateState(true, 70, "F9", false, false);
+		check(slider.getValue() == 70, "updateState moves slider");
+		check(preview[0] == -1, "programmatic slider movement must not preview");
+
+		slider.setValue(60);
+		check(preview[0] == 60, "slider drag should preview 60");
+		check("60".equals(valueLabel.getText()), "readout follows slider");
+		check(statusLine.getText().contains("+2 chunk"), "60 tiles should show +2 chunks: " + statusLine.getText());
+
+		Method commit = CpuDrawDistancePanel.class.getDeclaredMethod("commitDistance");
+		commit.setAccessible(true);
+		commit.invoke(panel);
+		check(committed[0] == 60, "commit should send 60 tiles");
+		check(preview[0] == 60, "preview unchanged by commit");
+
+		toggle.doClick();
+		check(!enabledCalls[0], "toggle button should turn off");
+		check("OFF".equals(pill.text()), "disabled state shows OFF");
+
+		panel.updateState(true, 90, "F9", true, false);
+		check("BLOCKED".equals(pill.text()), "conflict state shows BLOCKED");
+		check(statusLine.getText().contains("Blocked"), "conflict state explains the block");
+
+		panel.updateState(true, 90, "F9", false, false);
+		check("ON".equals(pill.text()), "conflict cleared shows ON again");
+
+		panel.updateState(true, 90, "F9", false, true);
+		check("GPU".equals(pill.text()), "GPU mode shows GPU");
+		check(statusLine.getText().contains("software mode"), "GPU state explains idle");
+		panel.dispose();
+	}
+
+	private static Object getField(Object target, String name) throws Exception
+	{
+		Field field = target.getClass().getDeclaredField(name);
+		field.setAccessible(true);
+		return field.get(target);
+	}
+
+	/** Reads the current text of the panel's status pill via reflection. */
+	private static final class PillProbe
+	{
+		private final JLabel label;
+
+		PillProbe(JLabel label)
+		{
+			this.label = label;
+		}
+
+		String text()
+		{
+			return label.getText();
+		}
 	}
 
 	private static void setField(Object target, String name, Object value) throws Exception
