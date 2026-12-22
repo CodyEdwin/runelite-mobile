@@ -78,6 +78,27 @@ changes.**
 
 ## Plugin sources (not all in this repo)
 
+- Quest Cape Planner — canonical source lives in `CodyEdwin/quest-cape-planner`,
+  `runelite-plugin/` (Java, JDK 17, no @Subscribe). `runelite-plugin/build.sh` compiles the
+  shared planner core + plugin against official RuneLite 1.13.9 (`runelite.jar`), bundles
+  JetBrainsMono Nerd Font Regular/Bold + OFL.txt and emits `build/questcapeplanner.jar`; copy
+  that to `release-plugins/` and publish with `scripts/publish_custom_plugins.sh`.
+  No profiles or hiscores lookups: the plugin reads the logged-in character's live levels/XP
+  and quest points (manual EventBus consumers for GameStateChanged/StatChanged/PlayerSpawned/
+  GameTick), auto-records a baseline per character in
+  `~/.runelite/questcape-planner/characters.json`, counts every level gained since that
+  baseline toward progress and auto-ticks checklist steps from live levels. The old
+  `profiles.json` from the first plugin build is unused.
+- CPU View Distance plugin (`cpudrawdistance.jar`) — source in this repo at
+  `plugin-src/cpudrawdistance/` (`build.sh` / `test.sh`, JDK 17, reflection-only scene hooks,
+  no `@Subscribe`). Overrides the software (non-GPU) CPU draw distance via the client's own
+  `eu.pf(scene, distance)` setter for the top-level scene (`eu.bb`), raises expanded map
+  loading (`Client.setExpandedMapLoading`) to cover the distance, range 25-90 tiles (default
+  90), with an "Extend CPU draw distance" config toggle and an F9 hotkey. Confirms the applied
+  value on the next tick and backs off with a chat warning if another plugin (e.g. the
+  installed `mapdistance.jar`) overwrites it. Restores the captured scene distance and expanded
+  map loading on toggle-off/shutdown. Build, copy `build/cpudrawdistance.jar` to
+  `release-plugins/`, and publish with `scripts/publish_custom_plugins.sh`.
 - `plugin-src/hiddenexamine/` — snapshot of the only copy of the Hidden Examine source.
 - Music player — `runelite-automation` repo, `origin/master`, `musicplayer/`.
 - Mobile Menus — `runelite-automation`, `origin/main`, `mobilemenus/`.

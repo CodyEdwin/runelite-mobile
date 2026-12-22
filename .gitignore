@@ -20,6 +20,7 @@ runelite/.cxx/
 
 # Build outputs and local logs
 *.log
+/plugin-src/cpudrawdistance/build/
 *.apk
 *.apks
 *.aab
